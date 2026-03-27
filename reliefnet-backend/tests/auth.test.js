@@ -1,3 +1,3 @@
-test("server should run", () => {
+test("server should run and will", () => {
   expect(true).toBe(true);
 });
