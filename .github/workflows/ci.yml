@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@v3
 
-      - name: Install backend
+      - name: Install backend dependencies
         run: |
-          cd backend
+          cd reliefnet-backend
           npm install
 
       - name: Run backend tests
         run: |
-          cd backend
+          cd reliefnet-backend
           npm test
 
   frontend-build:
@@ -29,12 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v3
 
-      - name: Install frontend
+      - name: Install frontend dependencies
         run: |
-          cd frontend
+          cd reliefnet-frontend/web-reliefnet-frontend
           npm install
 
       - name: Build frontend
         run: |
-          cd frontend
+          cd reliefnet-frontend/web-reliefnet-frontend
           npm run build
