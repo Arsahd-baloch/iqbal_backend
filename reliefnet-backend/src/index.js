@@ -29,6 +29,10 @@ app.get('/', (req, res) => {
   res.send('Backend is live!');
 });
 
+//authentication
+app.use('/auth', authRoutes);
+
+
 app.use('/users', usersRoutes);
 app.use('/roles', rolesRoutes);
 app.use('/ngos', ngosRoutes);
@@ -41,14 +45,22 @@ app.use('/delivery', deliveryRoutes);
 app.use('/tasks', tasksRoutes);
 app.use('/volunteers', volunteersRoutes);
 app.use('/admin', adminRoutes);
-app.use('/auth', authRoutes);
 app.use('/fraud', fraudRoutes);
 app.use('/reports', reportRoutes);
 
 
+// ✅ ONLY run server if NOT in test mode
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
+}
 
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`);
-});
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`Server started on port ${PORT}`);
+  });
+}
 
 module.exports = app;

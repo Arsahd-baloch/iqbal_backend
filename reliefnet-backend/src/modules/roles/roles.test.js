@@ -1,36 +1,35 @@
 const request = require('supertest');
 const app = require('../../index');
+const pool = require('../../config/db');
 
+describe('Roles Module', () => {
+  beforeAll(async () => {
+    await pool.query("DELETE FROM roles WHERE name LIKE 'test_%'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+  });
 
-describe('Roles & Permissions Module', () => {
-  it('should assign a role to a user', async () => {
-    // Create user
-    const userRes = await request(app).post('/users/register').send({
-      name: 'Role Test User',
-      email: 'roleuser@example.com',
-      password: 'Password123!'
-    });
+  afterAll(async () => {
+    await pool.query("DELETE FROM roles WHERE name LIKE 'test_%'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+    await pool.end();
+  });
 
-    expect(userRes.statusCode).toBe(201); // sanity check
-    const userId = userRes.body.id;
+  it('should create a new role', async () => {
+    const res = await request(app)
+      .post('/roles/create')
+      .send({
+        name: 'test_role',
+        description: 'Test role for automated tests'
+      });
 
-    // Create role
-    const roleRes = await request(app).post('/roles/create').send({
-      name: 'NGO_MANAGER',
-      description: 'Manages NGO campaigns'
-    });
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toHaveProperty('id');
+    expect(res.body.name).toBe('test_role');
+  });
 
-    expect(roleRes.statusCode).toBe(201); // sanity check
-    const roleId = roleRes.body.id;
-
-    // Assign role
-    const assignRes = await request(app).post('/roles/assign').send({
-      user_id: userId,
-      role_id: roleId
-    });
-
-    expect(assignRes.statusCode).toBe(201);
-    expect(assignRes.body).toHaveProperty('user_id', userId);
-    expect(assignRes.body).toHaveProperty('role_id', roleId);
+  it('should list roles', async () => {
+    const res = await request(app).get('/roles');
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
   });
 });

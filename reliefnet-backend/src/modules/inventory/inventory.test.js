@@ -1,39 +1,96 @@
 const request = require('supertest');
 const app = require('../../index');
+const pool = require('../../config/db');
 
-describe('Inventory & Distribution Module', () => {
+describe('Inventory Module', () => {
+  let ngoId;
+  let itemId;
 
-  it('should add an item to inventory', async () => {
+  beforeAll(async () => {
+    await pool.query("DELETE FROM inventory WHERE item_name LIKE 'Test Item %'");
+    await pool.query("DELETE FROM ngos WHERE name LIKE 'Test NGO %'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+  });
 
+  afterAll(async () => {
+    await pool.query("DELETE FROM inventory WHERE item_name LIKE 'Test Item %'");
+    await pool.query("DELETE FROM ngos WHERE name LIKE 'Test NGO %'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+    await pool.end();
+  });
+
+  it('should create an inventory item', async () => {
     const userRes = await request(app).post('/users/register').send({
-      name: 'Inventory User',
-      email: 'inventory@example.com',
+      name: 'Inventory Owner',
+      email: 'test_inventory_owner@reliefnet.com',
       password: 'Password123!'
     });
 
-    const userId = userRes.body.id;
-
     const ngoRes = await request(app).post('/ngos/create').send({
-      name: 'Relief NGO',
-      registration_number: 'REL-001',
-      address: 'City',
-      contact_info: { email: 'ngo@test.com' },
-      created_by: userId
+      name: 'Test NGO Inventory',
+      registration_number: 'NGO-11223',
+      address: '101 Supply Rd',
+      contact_info: { email: 'stock@ngo.org', phone: '+13333333333' },
+      created_by: userRes.body.id
     });
+    ngoId = ngoRes.body.id;
 
-    const ngoId = ngoRes.body.id;
-
-    const res = await request(app).post('/inventory/add').send({
+    const res = await request(app).post('/inventory/create').send({
       ngo_id: ngoId,
-      item_name: 'Rice Bags',
+      item_name: 'Test Item Blanket',
       quantity: 100,
-      unit: 'bags'
+      unit: 'pcs',
+      low_stock_alert: 10
     });
 
     expect(res.statusCode).toBe(201);
-    expect(res.body.quantity).toBe(100);
+    expect(res.body).toHaveProperty('id');
+    expect(res.body.item_name).toBe('Test Item Blanket');
+    itemId = res.body.id;
   });
 
+  it('should list inventory items', async () => {
+    const res = await request(app).get('/inventory');
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+  });
+
+  it('should fetch inventory item by id', async () => {
+    const res = await request(app).get(`/inventory/${itemId}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.id).toBe(itemId);
+  });
+});
+
+it('should add an item to inventory', async () => {
+
+  const userRes = await request(app).post('/users/register').send({
+    name: 'Inventory User',
+    email: 'inventory@example.com',
+    password: 'Password123!'
+  });
+
+  const userId = userRes.body.id;
+
+  const ngoRes = await request(app).post('/ngos/create').send({
+    name: 'Relief NGO',
+    registration_number: 'REL-001',
+    address: 'City',
+    contact_info: { email: 'ngo@test.com' },
+    created_by: userId
+  });
+
+  const ngoId = ngoRes.body.id;
+
+  const res = await request(app).post('/inventory/add').send({
+    ngo_id: ngoId,
+    item_name: 'Rice Bags',
+    quantity: 100,
+    unit: 'bags'
+  });
+
+  expect(res.statusCode).toBe(201);
+  expect(res.body.quantity).toBe(100);
 });
 
 it('should create a beneficiary', async () => {

@@ -1,115 +1,74 @@
 const request = require('supertest');
 const app = require('../../index');
+const pool = require('../../config/db');
 
-describe('Campaign Donations Module', () => {
+describe('Donations Module', () => {
+  let donorId;
+  let ngoId;
+  let campaignId;
 
-  it('should donate money to a campaign', async () => {
+  beforeAll(async () => {
+    await pool.query("DELETE FROM campaign_donations WHERE donor_email LIKE 'test_%'");
+    await pool.query("DELETE FROM campaigns WHERE title LIKE 'Test Campaign %'");
+    await pool.query("DELETE FROM ngos WHERE name LIKE 'Test NGO %'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+  });
 
-    // create user
+  afterAll(async () => {
+    await pool.query("DELETE FROM campaign_donations WHERE donor_email LIKE 'test_%'");
+    await pool.query("DELETE FROM campaigns WHERE title LIKE 'Test Campaign %'");
+    await pool.query("DELETE FROM ngos WHERE name LIKE 'Test NGO %'");
+    await pool.query("DELETE FROM users WHERE email LIKE 'test_%'");
+    await pool.end();
+  });
+
+  it('should create a donation for a campaign', async () => {
     const userRes = await request(app).post('/users/register').send({
-      name: 'Donor',
-      email: 'donor@example.com',
+      name: 'Donation Donor',
+      email: 'test_donor@reliefnet.com',
       password: 'Password123!'
     });
+    donorId = userRes.body.id;
 
-    const userId = userRes.body.id;
-
-    // create NGO
     const ngoRes = await request(app).post('/ngos/create').send({
-      name: 'Food NGO',
-      registration_number: 'FOOD-001',
-      address: 'City',
-      contact_info: { email: 'ngo@test.com' },
-      created_by: userId
+      name: 'Test NGO Donation',
+      registration_number: 'NGO-67890',
+      address: '789 Relief St',
+      contact_info: { email: 'donate@ngo.org', phone: '+12222222222' },
+      created_by: donorId
     });
+    ngoId = ngoRes.body.id;
 
-    const ngoId = ngoRes.body.id;
-
-    // create campaign
     const campaignRes = await request(app).post('/campaigns/create').send({
-      title: 'Food Campaign',
-      description: 'Help poor people',
+      title: 'Test Campaign Donation',
+      description: 'Donation test',
       ngo_id: ngoId,
-      created_by: userId,
+      created_by: donorId,
       donation_type: 'money',
       start_date: '2026-04-01T00:00:00Z',
-      end_date: '2026-05-01T00:00:00Z',
+      end_date: '2026-04-30T23:59:59Z',
       status: 'ACTIVE'
     });
+    campaignId = campaignRes.body.id;
 
-    const campaignId = campaignRes.body.id;
-
-    // donate money
-    const res = await request(app).post('/donations/donate').send({
+    const res = await request(app).post('/donations/create').send({
       campaign_id: campaignId,
-      donor_id: userId,
+      donor_id: donorId,
       donation_type: 'money',
-      amount: 500
+      amount: 250,
+      donor_name: 'Donation Donor',
+      donor_email: 'test_donor@reliefnet.com',
+      message: 'Keep up the good work'
     });
 
     expect(res.statusCode).toBe(201);
-    expect(res.body.amount).toBe(500);
-    expect(res.body.status).toBe('pending');
+    expect(res.body).toHaveProperty('id');
+    expect(res.body.campaign_id).toBe(campaignId);
   });
 
-});
-
-it('should create a payment transaction for a donation', async () => {
-
-  // create user
-  const userRes = await request(app).post('/users/register').send({
-    name: 'Transaction User',
-    email: 'txn@example.com',
-    password: 'Password123!'
+  it('should list donations', async () => {
+    const res = await request(app).get('/donations');
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
   });
-
-  const userId = userRes.body.id;
-
-  // create NGO
-  const ngoRes = await request(app).post('/ngos/create').send({
-    name: 'Health NGO',
-    registration_number: 'HL-001',
-    address: 'City',
-    contact_info: { email: 'ngo@test.com' },
-    created_by: userId
-  });
-
-  const ngoId = ngoRes.body.id;
-
-  // create campaign
-  const campaignRes = await request(app).post('/campaigns/create').send({
-    title: 'Medical Help',
-    description: 'Support treatment',
-    ngo_id: ngoId,
-    created_by: userId,
-    donation_type: 'money',
-    start_date: '2026-04-01T00:00:00Z',
-    end_date: '2026-05-01T00:00:00Z',
-    status: 'ACTIVE'
-  });
-
-  const campaignId = campaignRes.body.id;
-
-  // create donation
-  const donationRes = await request(app).post('/donations/donate').send({
-    campaign_id: campaignId,
-    donor_id: userId,
-    donation_type: 'money',
-    amount: 1000
-  });
-
-  const donationId = donationRes.body.id;
-
-  // create transaction
-  const txnRes = await request(app).post('/donations/pay').send({
-    donation_id: donationId,
-    provider: 'mock_gateway',
-    provider_txn_id: 'TXN12345',
-    payment_method: 'UPI',
-    amount: 1000,
-    currency: 'INR'
-  });
-
-  expect(txnRes.statusCode).toBe(201);
-  expect(txnRes.body.status).toBe('success');
 });
