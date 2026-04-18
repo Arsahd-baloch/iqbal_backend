@@ -1,57 +1,72 @@
-const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
-const { insertUser, getUserByEmail } = require('./users.model');
+// users.service.js
+const usersModel = require('./users.model');
 
-const SALT_ROUNDS = 10;
-const JWT_SECRET = process.env.JWT_SECRET || 'your_secret_key';
+async function getAllUsers() {
+  return await usersModel.findAllUsers();
+}
 
-// Register user
-async function createUser({ name, email, password }) {
-  // Check if user already exists
-  const existingUser = await getUserByEmail(email);
-  if (existingUser) {
-    throw new Error('User already exists');
-  }
-
-  // Hash password
-  const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
-
-  // Insert user
-  const user = await insertUser({ name, email, password_hash });
-
+async function getUserById(id) {
+  const user = await usersModel.findUserById(id);
+  if (!user) throw new Error('User not found');
   return user;
 }
 
-// Login user
-async function authenticateUser({ email, password }) {
-  // Check if user exists
-  const user = await getUserByEmail(email);
-  if (!user) {
-    throw new Error('Invalid email or password');
+async function updateUser(id, data) {
+  const updated = await usersModel.updateUser(id, data);
+
+  if (!updated) {
+    throw new Error('User not found');
   }
 
-  // Compare password
-  const isMatch = await bcrypt.compare(password, user.password_hash);
-  if (!isMatch) {
-    throw new Error('Invalid email or password');
-  }
-
-  // Optional: check status
-  if (user.status !== 'active') {
-    throw new Error('User is not active');
-  }
-
-  // Generate JWT
-  const token = jwt.sign(
-    { id: user.id, email: user.email },
-    JWT_SECRET,
-    { expiresIn: '1d' }
-  );
-
-  return token;
+  return updated;
 }
 
+async function deleteUser(id) {
+  const deleted = await usersModel.softDeleteUser(id);
+
+  if (!deleted) {
+    throw new Error('User not found');
+  }
+
+  return deleted;
+}
+async function changeStatus(id, status) {
+  const allowed = ['ACTIVE', 'PENDING', 'SUSPENDED'];
+
+  if (!allowed.includes(status)) {
+    throw new Error('Invalid status');
+  }
+
+  return await usersModel.updateUserStatus(id, status);
+}
+
+async function blockUser(id) {
+  const result = await usersModel.blockUser(id);
+
+  if (!result?.rows?.length) {
+    throw new Error('User not found');
+  }
+
+  return result.rows[0];
+}
+
+async function unblockUser(id) {
+  const result = await usersModel.updateUserStatus(id, 'ACTIVE');
+
+  if (!result) {
+    throw new Error('User not found');
+  }
+
+  return result;
+}
+
+
 module.exports = {
-  createUser,
-  authenticateUser,
+  blockUser,
+  unblockUser,
+  getAllUsers,
+  getUserById,
+  updateUser,
+  deleteUser,
+  changeStatus
 };

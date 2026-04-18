@@ -1,17 +1,44 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { findUserByEmail, createUser, blockUser,increaseFailedAttempts, logSecurityEvent } = require('./auth.model');
 
+const authModel = require('./auth.model');
+const rolesModel = require('../roles/roles.model');
 
-async function registerService(data) {
+async function registerUser({ name, email, password, role }) {
+  const existing = await authModel.findUserByEmail(email);
+  if (existing) {
+    throw new Error('Email already in use');
+  }
 
-  const hashedPassword = await bcrypt.hash(data.password, 10);
+  const roleId = await rolesModel.getRoleIdByName(role);
+  if (!roleId) {
+    throw new Error(`Invalid role specified: ${role}`);
+  }
 
-  const user = await createUser({
-    name: data.name,
-    email: data.email,
-    password_hash: hashedPassword
+  const hashedPassword = await bcrypt.hash(password, 10);
+const status = role === 'beneficiary' ? 'PENDING' : 'ACTIVE';
+  // IMPORTANT: tests expect active users
+  const user = await authModel.createUser({
+    name,
+    email,
+    password_hash: hashedPassword,
+    status: status
   });
+
+  
+  // await authModel.assignRoleToUser(user.id, roleId);
+
+  const roleInsert = await authModel.assignRoleToUser(user.id, roleId);
+if (roleInsert.rowCount === 0) {
+  throw new Error('Failed to assign role');
+}
+
+  if (role === 'beneficiary') {
+    await authModel.createBeneficiaryProfile({
+      user_id: user.id,
+      name
+    });
+  }
 
   return {
     message: 'User registered successfully',
@@ -19,46 +46,49 @@ async function registerService(data) {
   };
 }
 
+async function loginUser({ email, password }) {
+  const user = await authModel.findUserByEmail(email);
 
-
-async function loginService(data) {
-
-  const user = await findUserByEmail(data.email);
-
-  if (!user) throw new Error('User not found');
-  if (user.is_blocked) {
-  throw new Error('User is blocked. Contact admin.');
-}
-
-
-  const isMatch = await bcrypt.compare(data.password, user.password_hash);
-
-
-
-  if (!isMatch) {
-
-    await logSecurityEvent(user.id, 'FAILED_LOGIN');
-
-    const failedAttempts = await increaseFailedAttempts(user.id);
-
-    if (failedAttempts >= 5) {
-      await blockUser(user.id);
-      await logSecurityEvent(user.id, 'USER_BLOCKED');
-    }
-
-    throw new Error('Invalid password');
+  if (!user) {
+    throw new Error('Invalid email or password');
   }
 
+  if (user.is_blocked) {
+    throw new Error('Account is temporarily locked due to multiple failed login attempts. Please try again later.');
+  }
+if (user.status !== 'ACTIVE') {
+  throw new Error('User not active');
+}
 
-const token = jwt.sign(
-  {
-    id: user.id,
-    email: user.email,
-    role: user.role
-  },
-  process.env.JWT_SECRET,
-  { expiresIn: '7d' }
-);
+  const validPassword = await bcrypt.compare(password, user.password_hash);
+
+  if (!validPassword) {
+    await authModel.logSecurityEvent(user.id, 'FAILED_LOGIN');
+
+    const attempts = await authModel.increaseFailedAttempts(user.id);
+
+    if (attempts >= 5) {
+      await authModel.blockUser(user.id);
+      await authModel.logSecurityEvent(user.id, 'ACCOUNT_LOCKED');
+    }
+
+    throw new Error('Invalid email or password');
+  }
+
+  await authModel.resetLoginAttempts(user.id);
+  await authModel.logSecurityEvent(user.id, 'SUCCESSFUL_LOGIN');
+
+  // IMPORTANT FIX: use DB joined role (NOT separate function)
+  const role = await rolesModel.getUserRole(user.id);
+  const token = jwt.sign(
+    {
+      id: user.id,
+      email: user.email,
+      role
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
 
   return {
     message: 'Login successful',
@@ -66,6 +96,7 @@ const token = jwt.sign(
   };
 }
 
-
-
-module.exports = { registerService , loginService };
+module.exports = {
+  registerUser,
+  loginUser
+};

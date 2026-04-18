@@ -4,7 +4,7 @@ require('dotenv').config();
 
 const port = process.env.PORT || 3000;
 
-const usersRoutes = require('./modules/users/user.routes');
+const usersRoutes = require('./modules/users/users.routes');
 const rolesRoutes = require('./modules/roles/roles.routes');
 const ngosRoutes = require('./modules/ngos/ngos.routes');
 const campaignsRoutes = require('./modules/campaigns/campaigns.routes');
@@ -19,34 +19,35 @@ const adminRoutes = require('./modules/admin/dashboard.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const fraudRoutes = require('./modules/fraud/fraud.routes');
 const reportRoutes = require('./modules/reports/reports.routes');
+const loggerMiddleware = require('./middleware/logger.middleware');
 
 
 
 
 app.use(express.json());
-
+app.use(loggerMiddleware);
 app.get('/', (req, res) => {
   res.send('Backend is live!');
 });
 
 //authentication
-app.use('/auth', authRoutes);
+app.use('/api/auth', authRoutes);
 
 
-app.use('/users', usersRoutes);
-app.use('/roles', rolesRoutes);
-app.use('/ngos', ngosRoutes);
-app.use('/campaigns', campaignsRoutes);
-app.use('/donations', donationsRoutes);
-app.use('/inventory', inventoryRoutes);
-app.use('/beneficiaries', beneficiariesRoutes);
-app.use('/distribution', distributionRoutes);
-app.use('/delivery', deliveryRoutes);
-app.use('/tasks', tasksRoutes);
-app.use('/volunteers', volunteersRoutes);
-app.use('/admin', adminRoutes);
-app.use('/fraud', fraudRoutes);
-app.use('/reports', reportRoutes);
+app.use('/api/users', usersRoutes);
+app.use('/api/roles', rolesRoutes);
+app.use('/api/ngos', ngosRoutes);
+app.use('/api/campaigns', campaignsRoutes);
+app.use('/api/donations', donationsRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/beneficiaries', beneficiariesRoutes);
+app.use('/api/distribution', distributionRoutes);
+app.use('/api/delivery', deliveryRoutes);
+app.use('/api/tasks', tasksRoutes);
+app.use('/api/volunteers', volunteersRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/fraud', fraudRoutes);
+app.use('/api/reports', reportRoutes);
 
 
 // ✅ ONLY run server if NOT in test mode

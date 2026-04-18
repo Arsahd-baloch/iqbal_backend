@@ -1,18 +1,28 @@
 const jwt = require('jsonwebtoken');
 
-function verifyToken(req, res, next) {
-  const token = req.headers.authorization?.split(' ')[1];
-  if (!token) {
-    return res.status(401).json({ error: 'Access denied. No token provided.' });
-  }
+function authenticate(req ,res ,next){
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const authHeader = req.headers.authorization;
+
+    if(!authHeader || !authHeader.startsWith('Bearer ')){
+      return res.status(401).json({error: "No token provided"});
+    }
+    
+    const token = authHeader.split(' ')[1];
+
+    const decoded = jwt.verify(token , process.env.JWT_SECRET);
+
+    req.user = {
+      id: decoded.id,
+      email: decoded.email,
+      role: decoded.role ||null
+    };
+    
     next();
-  } catch (err) {
-    res.status(401).json({ error: 'Invalid token' });
+
+  }catch(err){
+    return res.status(401).json({error: "Invalid or expired token"});
   }
 }
 
-module.exports = verifyToken;
-
+module.exports = authMiddleware = authenticate;
