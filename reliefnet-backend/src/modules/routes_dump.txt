@@ -1,0 +1,605 @@
+
+===== ./users/users.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const usersController = require('./users.controller');
+const { allowRoles, authenticate, ownershipOrAdmin } = require('../../middleware/auth.middleware');
+
+// Admin only
+router.get(
+  '/',
+  authenticate,
+  allowRoles(['ADMIN']),
+  usersController.getAllUsers
+);
+
+router.patch(
+  '/:id/status',
+  authenticate,
+  allowRoles(['ADMIN']),
+  usersController.changeStatus
+);
+
+router.delete(
+  '/:id',
+  authenticate,
+  allowRoles(['ADMIN']),
+  usersController.deleteUser
+);
+
+// Self or Admin
+router.get(
+  '/:id',
+  authenticate,
+  ownershipOrAdmin,
+  usersController.getUserById
+);
+
+router.patch(
+  '/:id',
+  authenticate,
+  ownershipOrAdmin,
+  usersController.updateUser
+);
+
+module.exports = router;
+===== ./inventory/inventory.routes.js =====
+
+const express = require("express");
+const router = express.Router();
+const controller = require("./inventory.controller");
+const {authenticate} = require("../../middleware/auth.middleware");
+
+// Add item
+router.post("/", authenticate, controller.createItem);
+
+// Get all items
+router.get("/", authenticate, controller.getItems);
+
+// Get by id
+router.get("/:id", authenticate, controller.getItemById);
+
+// Update item
+router.patch("/:id", authenticate, controller.updateItem);
+
+// Delete item
+router.delete("/:id", authenticate, controller.deleteItem);
+
+module.exports = router;
+// 📦 INVENTORY
+// Add inventory item
+// POST /inventory
+// List inventory
+// GET /inventory?ngo_id=1
+// Update item quantity
+// PATCH /inventory/:id
+// Delete item
+// DELETE /inventory/:id
+===== ./inventory/delivery.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+const { verifyDelivery } = require('./delivery.controller');
+
+router.post('/verify', verifyDelivery);
+
+module.exports = router;
+
+
+// Delivery verification
+// POST /distributions/:id/verify-delivery
+===== ./tasks/tasks.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const TaskController = require('./tasks.controller');
+const {authenticate} = require('../../middleware/auth.middleware');
+
+// ================= CREATE =================
+router.post('/', authenticate, TaskController.createTask);
+
+// ================= LIST =================
+router.get('/', authenticate, TaskController.getTasks);
+
+// ================= GET BY ID =================
+router.get('/:id', authenticate, TaskController.getTaskById);
+
+// ================= UPDATE =================
+router.patch('/:id', authenticate, TaskController.updateTask);
+
+// ================= DELETE =================
+router.delete('/:id', authenticate, TaskController.deleteTask);
+
+module.exports = router;
+// 📝 TASKS
+// Create task
+// POST /tasks
+// Get tasks
+// GET /tasks?campaign_id=1&status=PENDING
+// Get task details
+// GET /tasks/:id
+// Update task
+// PATCH /tasks/:id
+// Delete task
+// DELETE /tasks/:id
+===== ./fraud/fraud.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+const { checkSuspiciousLogins } = require('./fraud.controller');
+
+router.get('/check-logins', checkSuspiciousLogins);
+
+module.exports = router;
+===== ./roles/roles.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+const { createRole, assignRole } = require('./roles.controller');
+
+router.post('/create', createRole);
+router.post('/assign', assignRole);
+
+module.exports = router;
+
+// User Roles
+// Assign role
+// POST /users/:id/roles
+// Remove role
+// DELETE /users/:id/roles/:roleId
+// 🛡️ ROLES & PERMISSIONS
+// Roles
+// GET /roles
+// POST /roles
+// PATCH /roles/:id
+// DELETE /roles/:id
+// Permissions
+// GET /permissions
+// POST /permissions
+// Assign permissions to role
+// POST /roles/:roleId/permissions
+===== ./analytics/analytics.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const {
+  getDashboardMetrics,
+  getSnapshots,
+  getForecasts
+} = require('./analytics.controller');
+
+const { authenticate, allowRoles } = require('../../middleware/auth.middleware');
+
+// ================= DASHBOARD =================
+router.get(
+  '/dashboard',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  getDashboardMetrics
+);
+
+// ================= SNAPSHOTS =================
+router.get(
+  '/snapshots',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  getSnapshots
+);
+
+// ================= FORECASTS =================
+router.get(
+  '/forecasts',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  getForecasts
+);
+
+module.exports = router;
+
+
+
+
+
+
+// 📊 ANALYTICS
+// Global dashboard metrics
+// GET /analytics/dashboard
+// Snapshot data
+// GET /analytics/snapshots?module=donations
+// Forecasting
+// GET /analytics/forecasts?campaign_id=1
+
+
+===== ./distribution/distribution.routes.js =====
+
+const express = require("express");
+const router = express.Router();
+const controller = require("./distribution.controller");
+const {authenticate} = require("../../middleware/auth.middleware");
+
+// Create request
+router.post("/", authenticate, controller.createRequest);
+
+// List requests
+router.get("/", authenticate, controller.getRequests);
+
+// Get by id
+router.get("/:id", authenticate, controller.getRequestById);
+
+// Approve
+router.patch("/:id/approve", authenticate, controller.approveRequest);
+
+// Reject
+router.patch("/:id/reject", authenticate, controller.rejectRequest);
+
+// Mark delivered
+router.patch("/:id/deliver", authenticate, controller.markDelivered);
+
+// Delete (soft)
+router.delete("/:id", authenticate, controller.deleteRequest);
+
+module.exports = router;
+===== ./admin/dashboard.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+const { getDashboardStats, getPendingVerifications, getRecentActivity, getAnalytics } = require('./dashboard.controller');
+const { authenticate } = require('../../middleware/auth.middleware');
+const allowRoles = require('../../middleware/role.middleware');
+
+
+
+
+router.get('/dashboard', authenticate, allowRoles('admin'), getDashboardStats);
+router.get('/pending-verifications', authenticate, getPendingVerifications);
+router.get('/recent-activity', authenticate, getRecentActivity);
+router.get('/analytics', authenticate, getAnalytics);
+
+
+module.exports = router;
+===== ./audit-security/audit.routes.js =====
+
+// 🔐 AUDIT & SECURITY
+// Audit logs
+// GET /audit-logs?user_id=1
+// Login history
+// GET /login-history?user_id=1
+// Security logs
+// GET /security-logs
+===== ./ngos/ngos.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const controller = require('./ngos.controller');
+const { authenticate, allowRoles, optionalAuth } = require('../../middleware/auth.middleware');
+
+// Create NGO (auth required)
+router.post('/', authenticate, controller.createNgo);
+
+// Get NGOs (public + optional auth for admin to see pending)
+router.get('/', optionalAuth, controller.getNgos);
+
+// Get single NGO
+router.get('/:id', controller.getNgoById);
+
+// Verify NGO (admin only) - place BEFORE generic patch
+router.patch(
+  '/:id/verify',
+  authenticate,
+  allowRoles(['admin']),
+  controller.verifyNgo
+);
+
+// Update NGO (owner or admin handled in service)
+router.patch(
+  '/:id',
+  authenticate,
+  controller.updateNgo
+);
+
+// Delete NGO (admin only)
+router.delete(
+  '/:id',
+  authenticate,
+  allowRoles(['admin']),
+  controller.deleteNgo
+);
+
+module.exports = router;
+// Delete NGO (soft delete)
+// DELETE /ngos/:id
+===== ./reports/reports.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const {
+  generateReport,
+  getReports,
+  getReportById
+} = require('./reports.controller');
+
+const { authenticate, allowRoles } = require('../../middleware/auth.middleware');
+const { validate } = require('../../middleware/validate.middleware');
+const {
+  createReportSchema
+} = require('./reports.validation');
+
+// ================= CREATE REPORT =================
+router.post(
+  '/',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  validate(createReportSchema),
+  generateReport
+);
+
+// ================= LIST REPORTS =================
+router.get(
+  '/',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  getReports
+);
+
+// ================= GET REPORT =================
+router.get(
+  '/:id',
+  authenticate,
+  allowRoles(['admin', 'ngo_admin']),
+  getReportById
+);
+
+module.exports = router;
+
+
+
+// daily_donation_summary
+// ngo_performance_view
+// campaign_progress_view
+
+// 📑 REPORTS
+// Generate report
+// POST /reports
+// List reports
+// GET /reports
+// Get report
+// GET /reports/:id
+===== ./volunteers/volunteers.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const VolunteerController = require('./volunteers.controller');
+const {authenticate} = require('../../middleware/auth.middleware');
+
+// CREATE
+router.post('/', authenticate, VolunteerController.createVolunteer);
+
+// GET
+router.get('/:id', authenticate, VolunteerController.getVolunteer);
+
+// UPDATE
+router.patch('/:id', authenticate, VolunteerController.updateVolunteer);
+
+// TASKS
+router.post('/:id/tasks', authenticate, VolunteerController.assignTask);
+router.get('/:id/tasks', authenticate, VolunteerController.getTasks);
+router.delete('/:id/tasks/:taskId', authenticate, VolunteerController.deleteTask);
+
+module.exports = router;
+
+// 🧑‍🤝‍🧑 VOLUNTEERS
+// Volunteer profile
+// POST /volunteers
+// GET /volunteers/:id
+// PATCH /volunteers/:id
+// Assign tasks (NEW normalized model)
+// POST /volunteers/:id/tasks
+// GET /volunteers/:id/tasks
+// DELETE /volunteers/:id/tasks/:taskId
+===== ./auth/auth.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+const { registerUser ,loginUser, getMe } = require('./auth.controller');
+const {  authenticate } = require('../../middleware/auth.middleware');
+
+
+
+
+router.post('/register', registerUser);
+router.post('/login', loginUser);
+
+router.get('/me' , authenticate , getMe);
+
+module.exports = router;
+
+
+// 🔐 AUTH & USERS
+// Auth
+
+
+// Register
+// POST /auth/register
+// Login
+// POST /auth/login
+// Logout
+// POST /auth/logout
+// Refresh token
+// POST /auth/refresh
+// Forgot password
+// POST /auth/forgot-password
+// Reset password
+// POST /auth/reset-password
+===== ./donations/donations.routes.js =====
+
+const express = require("express");
+const router = express.Router();
+const controller = require("./donations.controller");
+const {authenticate} = require("../../middleware/auth.middleware");
+
+// Donations
+router.get("/", authenticate, controller.getDonations);
+router.get("/:id", authenticate, controller.getDonationById);
+router.patch("/:id/verify", authenticate, controller.verifyDonation);
+router.patch("/:id/cancel", authenticate, controller.cancelDonation);
+
+// Transactions
+router.post("/:id/transactions", authenticate, controller.createTransaction);
+router.get("/:id/transactions", authenticate, controller.getDonationTransactions);
+router.get("/transactions/:id", authenticate, controller.getTransaction);
+
+// Webhook
+router.post("/payments/webhook", controller.handleWebhook);
+
+
+
+module.exports = router;
+
+// 💰 DONATIONS
+// Create donation
+// POST /campaigns/:id/donations
+// List donations
+// GET /donations?campaign_id=1&status=PENDING
+// Get donation details
+// GET /donations/:id
+// Verify donation (admin/NGO)
+// PATCH /donations/:id/verify
+// Cancel donation
+// PATCH /donations/:id/cancel
+// Donation transactions
+// Create transaction (payment gateway)
+// POST /donations/:id/transactions
+// Webhook (payment provider)
+// POST /payments/webhook
+// Transaction status
+// GET /transactions/:id
+===== ./beneficiaries/beneficiaries.routes.js =====
+
+const express = require("express");
+const router = express.Router();
+const controller = require("./beneficiaries.controller");
+const {authenticate}= require("../../middleware/auth.middleware");
+
+// Create beneficiary
+router.post("/", authenticate, controller.createBeneficiary);
+
+// Get all beneficiaries
+router.get("/", authenticate, controller.getBeneficiaries);
+
+// Get by id
+router.get("/:id", authenticate, controller.getBeneficiaryById);
+
+// Verify (admin/ngo)
+router.patch("/:id/verify", authenticate, controller.verifyBeneficiary);
+
+// Update
+router.patch("/:id", authenticate, controller.updateBeneficiary);
+
+// Delete (soft delete)
+router.delete("/:id", authenticate, controller.deleteBeneficiary);
+
+module.exports = router;
+// 👥 BENEFICIARIES
+// Create beneficiary
+// POST /beneficiaries
+// List beneficiaries
+// GET /beneficiaries
+// Get beneficiary
+// GET /beneficiaries/:id
+// Verify beneficiary
+// PATCH /beneficiaries/:id/verify
+// Update beneficiary
+// PATCH /beneficiaries/:id
+===== ./beneficiaries/beneficiares.routes.js =====
+
+// 👥 BENEFICIARIES
+// Create beneficiary
+// POST /beneficiaries
+// List beneficiaries
+// GET /beneficiaries
+// Get beneficiary
+// GET /beneficiaries/:id
+// Verify beneficiary
+// PATCH /beneficiaries/:id/verify
+// Update beneficiary
+// PATCH /beneficiaries/:id
+===== ./campaigns/campaigns.routes.js =====
+
+const express = require('express');
+const router = express.Router();
+
+const {
+  createCampaign,
+  getActiveCampaigns,
+  getCampaigns,
+  getCampaignById,
+  updateCampaign,
+  deleteCampaign,
+  activateCampaign,
+  closeCampaign,
+  getSummary
+} = require('./campaigns.controller');
+
+const { createDonation } = require('../donations/donations.controller');
+
+const { authenticate, allowRoles, optionalAuth } = require('../../middleware/auth.middleware');
+const {validate} = require('../../middleware/validate.middleware');
+const {requireCampaignOwner} = require('../../middleware/campaignOwner');
+const {createCampaignSchema , updateCampaignSchema , statusSchema} = require('./campaings.validation')
+
+//==================Public ==================
+router.get('/active', getActiveCampaigns);
+router.get('/', getCampaigns);
+router.get('/:id', getCampaignById);
+
+// ================= CORE =================
+router.post('/create',authenticate, allowRoles(['ngo_admin', 'admin']), validate(createCampaignSchema), createCampaign);
+router.post('/:id/donations', authenticate, createDonation);
+
+
+// ================= LIFECYCLE =================
+router.patch('/:id', authenticate, validate(updateCampaignSchema), requireCampaignOwner, updateCampaign);
+router.delete('/:id', authenticate, requireCampaignOwner, deleteCampaign);
+
+router.patch('/:id/activate', authenticate, validate(statusSchema), allowRoles(['admin']), activateCampaign);
+router.patch('/:id/close', authenticate, validate(statusSchema), allowRoles(['admin']), closeCampaign);
+
+// ================= ANALYTICS =================
+router.get('/:id/summary', getSummary);
+
+module.exports = router;
+
+// 🎯 CAMPAIGNS
+// Create campaign
+// POST /campaigns
+// List campaigns (filters supported)
+// GET /campaigns?status=ACTIVE&ngo_id=1
+// Get campaign details
+// GET /campaigns/:id
+// Update campaign
+// PATCH /campaigns/:id
+// Publish campaign
+// PATCH /campaigns/:id/activate
+// Close campaign
+// PATCH /campaigns/:id/close
+// Delete campaign
+// DELETE /campaigns/:id
+
+
+// Campaign analytics
+// Campaign summary
+// GET /campaigns/:id/summary
+
+// Returns:
+
+// total donations
+// donor count
+// progress %
+// forecast snapshot

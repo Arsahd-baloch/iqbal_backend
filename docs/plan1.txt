@@ -1,249 +1,370 @@
-Good choice — **Node.js + Express** is fast to build and gives you full control. Just don’t let it turn into a messy project — structure matters a lot here.
+Good — this is the right question now. At this stage, the goal is no longer “add features”, it’s:
 
-Here’s exactly what you should do next 👇
+> **upgrade the system without breaking anything that already works**
+
+So I’ll give you a **dependency-ordered production roadmap** designed exactly for that.
+
+No rewrites. No breaking changes. Only safe evolution.
 
 ---
 
-# 🚀 STEP 1: SETUP PROJECT (RIGHT WAY)
+# 🧭 CORE PRINCIPLE (VERY IMPORTANT)
 
-### Initialize project
+We will follow this rule:
 
-```bash
-npm init -y
-npm install express cors dotenv bcrypt jsonwebtoken pg prisma
-npm install --save-dev nodemon
+> 🔒 “Every upgrade must be additive first, enforcing later, refactor last”
+
+So every phase:
+
+* first adds new capabilities
+* then slowly enforces rules
+* never breaks existing endpoints immediately
+
+---
+
+# 🏗️ FULL DEPENDENCY ROADMAP (SAFE EVOLUTION PLAN)
+
+---
+
+# 🟢 PHASE 1 — FOUNDATION HARDENING (NO BEHAVIOR CHANGE)
+
+### Goal:
+
+Make system stable without changing outputs.
+
+---
+
+## 1.1 Add EVENT LOGGING LAYER (SAFE ADDITION)
+
+### Why first?
+
+Everything depends on visibility.
+
+### Add:
+
+* `domain_events` table (NEW)
+* event emitter (inside services)
+
+### Events:
+
+* user.created
+* campaign.created
+* donation.created
+* distribution.created
+
+👉 NOTHING changes in API responses
+
+---
+
+## 1.2 Add AUDIT EXPANSION (SAFE ADDITION)
+
+You already have audit_logs → extend usage.
+
+Add logging for:
+
+* all PATCH
+* all DELETE
+* all status changes
+
+---
+
+## 1.3 Add SOFT STATE TRACKING (NO ENFORCEMENT YET)
+
+Add columns ONLY:
+
+* campaigns.lifecycle_status
+* donations.processing_stage
+* distributions.workflow_stage
+
+👉 Do NOT enforce yet
+
+---
+
+# 🟡 PHASE 2 — BUSINESS FLOW VISIBILITY (NO BREAKING CHANGES)
+
+---
+
+## 2.1 Donation Lifecycle Tracking (ADDITIVE ONLY)
+
+Current stays same:
+
+```
+PENDING → COMPLETED → FAILED
+```
+
+Add new internal field:
+
+```
+processing_stage:
+CREATED → PAYMENT_PENDING → PROCESSING → SETTLED
+```
+
+👉 API still returns old status
+
+---
+
+## 2.2 Distribution Lifecycle (ADDITIVE)
+
+Add:
+
+```
+REQUESTED → APPROVED → PICKED → IN_TRANSIT → DELIVERED → VERIFIED
+```
+
+BUT:
+
+* old `status` remains unchanged
+* new field is internal only
+
+---
+
+## 2.3 Campaign Lifecycle Extension
+
+Add:
+
+```
+PENDING_APPROVAL
+PAUSED
+```
+
+BUT:
+
+* old ACTIVE/DRAFT still works
+* mapping layer keeps compatibility
+
+---
+
+# 🟠 PHASE 3 — RULE ENFORCEMENT LAYER (PARTIAL ENFORCEMENT)
+
+---
+
+## 3.1 Campaign State Machine (SOFT ENFORCEMENT)
+
+Now enforce ONLY transitions:
+
+Allowed:
+
+```
+DRAFT → ACTIVE
+ACTIVE → CLOSED
+DRAFT → PENDING_APPROVAL
+PENDING_APPROVAL → ACTIVE
+```
+
+BUT:
+
+* invalid transitions → warning OR log (NOT crash yet)
+
+---
+
+## 3.2 Donation Idempotency (CRITICAL SAFE UPGRADE)
+
+Add:
+
+* `idempotency_key` column
+
+Behavior:
+
+* if duplicate request → return existing donation
+
+👉 NO breaking change
+
+---
+
+## 3.3 Webhook Security Upgrade
+
+Add:
+
+* signature validation middleware
+
+BUT:
+
+* fallback mode still allows old behavior (config flag)
+
+---
+
+# 🔵 PHASE 4 — DATA CONSISTENCY LAYER (CONTROLLED ENFORCEMENT)
+
+---
+
+## 4.1 Inventory Ledger System (NEW SYSTEM, OLD STILL WORKS)
+
+Add new table:
+
+```
+inventory_movements
+```
+
+BUT:
+
+* keep old `quantity` column unchanged
+* update both in parallel
+
+---
+
+## 4.2 Distribution Validation Layer
+
+Add rules:
+
+* cannot deliver without approval
+* cannot approve without inventory check
+
+BUT:
+
+* soft mode first (log only)
+
+---
+
+## 4.3 Beneficiary Scoring (NON-BLOCKING)
+
+Add:
+
+* vulnerability_score field
+
+BUT:
+
+* does NOT affect eligibility yet
+
+---
+
+# 🟣 PHASE 5 — EVENT-DRIVEN ANALYTICS (NON-BREAKING)
+
+---
+
+## 5.1 Replace direct analytics with event consumption
+
+Add:
+
+* event listener
+* snapshot generator
+
+BUT:
+
+* old analytics endpoints still use SQL fallback
+
+---
+
+## 5.2 Forecast system upgrade
+
+Add:
+
+* background job updating forecasts
+
+BUT:
+
+* API unchanged
+
+---
+
+# 🔴 PHASE 6 — STRICT MODE (FINAL HARDENING)
+
+ONLY after everything stable.
+
+---
+
+## 6.1 Enforce state machines
+
+Now:
+
+* invalid transitions = error
+
+---
+
+## 6.2 Remove legacy fields (optional later)
+
+Only when confident:
+
+* old status fields deprecated
+* internal fields become primary
+
+---
+
+# 🧠 SYSTEM DEPENDENCY ORDER (VERY IMPORTANT)
+
+Here is the correct dependency chain:
+
+```
+1. Users + Auth
+   ↓
+2. NGOs
+   ↓
+3. Campaigns
+   ↓
+4. Donations
+   ↓
+5. Inventory
+   ↓
+6. Distribution
+   ↓
+7. Volunteers / Tasks
+   ↓
+8. Analytics (depends on ALL above)
+   ↓
+9. Reports (depends on Analytics)
+   ↓
+10. Fraud / Audit (depends on everything)
 ```
 
 ---
 
-# 📁 STEP 2: USE A CLEAN FOLDER STRUCTURE
+# ⚠️ CRITICAL RULES (TO NOT BREAK SYSTEM)
 
-Don’t dump everything in one file.
+### Rule 1
 
-```id="u8bb7n"
-src/
-│── config/
-│   └── db.js
-│
-│── modules/
-│   ├── auth/
-│   ├── users/
-│   ├── campaigns/
-│   ├── donations/
-│   ├── ngos/
-│
-│── middlewares/
-│   ├── auth.middleware.js
-│   ├── role.middleware.js
-│
-│── utils/
-│── routes/
-│── app.js
-│── server.js
+Never change existing response formats immediately
+
+### Rule 2
+
+Always add new fields instead of modifying old ones first
+
+### Rule 3
+
+Dual-write strategy:
+
+* old system stays active
+* new system runs in parallel
+
+### Rule 4
+
+Enforce only after:
+
 ```
-
-👉 This keeps things scalable like NestJS but using Express.
-
----
-
-# 🔌 STEP 3: DATABASE CONNECTION
-
-Use Prisma (recommended even with Express):
-
-```bash
-npx prisma init
-```
-
-Update `.env`:
-
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/ngo_db
-```
-
-Then:
-
-```bash
-npx prisma db pull   # if schema already exists
-npx prisma generate
+logs → analytics → validation → confidence
 ```
 
 ---
 
-# 🔐 STEP 4: BUILD AUTH FIRST (DON’T SKIP)
+# 🚀 FINAL RESULT (WHAT YOU WILL HAVE)
 
-## Register
+If you follow this plan correctly, your system becomes:
 
-* hash password (bcrypt)
-* save user
+### 🏛️ Enterprise-grade NGO platform:
 
-## Login
-
-* verify password
-* generate JWT
-
----
-
-### Example JWT middleware
-
-```js
-// middlewares/auth.middleware.js
-const jwt = require("jsonwebtoken");
-
-module.exports = (req, res, next) => {
-  const token = req.headers.authorization?.split(" ")[1];
-
-  if (!token) return res.status(401).json({ error: "Unauthorized" });
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch {
-    res.status(401).json({ error: "Invalid token" });
-  }
-};
-```
+* event-driven backend
+* audit-complete system
+* fraud-aware architecture
+* scalable analytics engine
+* safe migration-ready system
 
 ---
 
-# 🧱 STEP 5: BUILD FIRST MODULE (VERTICAL SLICE)
+# 👉 NEXT BEST STEP (I recommend strongly)
 
-👉 Start with **Campaigns**
+Start with:
 
-Implement:
+### 🔥 PHASE 1.1 → EVENT SYSTEM DESIGN
 
-### Controller
+Because EVERYTHING you build next depends on it:
 
-```js
-POST /campaigns
-GET /campaigns
-GET /campaigns/:id
-```
-
-### Service logic
-
-* create campaign
-* fetch campaigns
-
-### DB layer (Prisma)
+* analytics
+* fraud detection
+* reports
+* forecasts
 
 ---
 
-# 🔁 STEP 6: FOLLOW THIS BUILD ORDER
+If you want, I can next design:
 
-Don’t jump randomly:
-
-1. ✅ Auth
-2. ✅ Users + Roles
-3. ✅ NGOs
-4. ✅ Campaigns
-5. ✅ Donations
-6. ✅ Transactions
-7. ✅ Distribution
-8. ✅ Volunteers
-
----
-
-# 🧪 STEP 7: TEST EVERY ENDPOINT
-
-Use:
-
-* Postman
-* Thunder Client
-
-Test:
-
-* valid input
-* invalid input
-* unauthorized access
-
----
-
-# ⚙️ STEP 8: ADD VALIDATION
-
-Use:
-
-```bash
-npm install zod
-```
-
-Example:
-
-```js
-const { z } = require("zod");
-
-const schema = z.object({
-  title: z.string(),
-  goal_amount: z.number().positive()
-});
-```
-
----
-
-# 🔐 STEP 9: ROLE-BASED ACCESS
-
-Example:
-
-```js
-// role.middleware.js
-module.exports = (roles) => {
-  return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: "Forbidden" });
-    }
-    next();
-  };
-};
-```
-
----
-
-# 💳 STEP 10: ADD PAYMENTS (LATER)
-
-After donations:
-
-* integrate Stripe or local gateway
-* implement `/payments/webhook`
-
----
-
-# 🧠 KEY ADVICE (IMPORTANT)
-
-### Don’t do this:
-
-* ❌ Build all routes first
-* ❌ Skip auth
-* ❌ Mix business logic in controllers
-* ❌ Ignore error handling
-
-### Do this:
-
-* ✅ One feature → complete → test → move on
-* ✅ Keep controllers thin
-* ✅ Use services for logic
-
----
-
-# 🎯 YOUR IMMEDIATE NEXT TASK
-
-👉 Do ONLY this now:
-
-1. Setup Express server
-2. Connect Prisma
-3. Build:
-
-   * `POST /auth/register`
-   * `POST /auth/login`
-4. Add JWT middleware
-5. Test in Postman
-
----
-
-If you want, I can give you next:
-
-* 🔥 Complete **Express starter boilerplate**
-* 🔥 Auth module fully coded
-* 🔥 Campaign module ready-to-run
-
-Just say:
-👉 *“give me express starter code”*
+👉 **A full event-driven architecture (lightweight Kafka-style system in Node.js)**
+👉 OR
+👉 **State machine engine for campaigns + donations (production-grade)**

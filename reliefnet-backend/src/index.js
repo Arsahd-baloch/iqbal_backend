@@ -19,6 +19,7 @@ const adminRoutes = require('./modules/admin/dashboard.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const fraudRoutes = require('./modules/fraud/fraud.routes');
 const reportRoutes = require('./modules/reports/reports.routes');
+const analyticsRoutes = require('./modules/analytics/analytics.routes');
 const loggerMiddleware = require('./middleware/logger.middleware');
 
 
@@ -48,6 +49,7 @@ app.use('/api/volunteers', volunteersRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/fraud', fraudRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 // Payments webhook route (separate from donations routes)
 const donationsController = require('./modules/donations/donations.controller');

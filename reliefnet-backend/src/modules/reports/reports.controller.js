@@ -1,12 +1,39 @@
-const { generateDonationReport } = require('./reports.service');
+const Service = require('./reports.service');
 
-async function getDonationReport(req, res) {
+// ================= GENERATE =================
+const generateReport = async (req, res) => {
   try {
-    const report = await generateDonationReport();
-    res.status(200).json(report);
+    const data = await Service.generateReport(req.body, req.user);
+    res.status(201).json(data);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(500).json({ error: err.message });
   }
-}
+};
 
-module.exports = { getDonationReport };
+// ================= LIST =================
+const getReports = async (req, res) => {
+  try {
+    const data = await Service.getReports(req.query);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= GET BY ID =================
+const getReportById = async (req, res) => {
+  try {
+    const data = await Service.getReportById(req.params.id);
+    if (!data) return res.status(404).json({ error: 'Report not found' });
+
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  generateReport,
+  getReports,
+  getReportById
+};
