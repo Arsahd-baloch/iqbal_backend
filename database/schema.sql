@@ -379,3 +379,29 @@ CREATE TABLE reports (
     generated_at TIMESTAMP DEFAULT NOW(),
     data_json JSONB NOT NULL
 );
+
+CREATE TABLE domain_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE fraud_cases (
+    id BIGSERIAL PRIMARY KEY,
+
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    related_entity_type TEXT,
+    related_entity_id BIGINT,
+
+    reason TEXT NOT NULL,
+    severity fraud_severity DEFAULT 'LOW',
+    status fraud_status DEFAULT 'OPEN',
+
+    risk_score INT DEFAULT 0,
+
+    metadata JSONB,
+
+    detected_at TIMESTAMP DEFAULT NOW(),
+    resolved_at TIMESTAMP
+);

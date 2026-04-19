@@ -4,6 +4,8 @@ const Transaction = require("./transactions.model");
 const Campaign = require("../campaigns/campaigns.model");
 const { validateDonation } = require("./donation.validation");
 
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
 // CREATE
 exports.createDonation = async (data) => {
   validateDonation(data);
@@ -13,7 +15,7 @@ exports.createDonation = async (data) => {
     throw new Error("Campaign not active");
   }
 
-  return Donation.create({
+  const result = await Donation.create({
     campaign_id: data.campaignId,
     donor_id: data.userId || null,
     donation_type: data.donation_type,
@@ -24,6 +26,14 @@ exports.createDonation = async (data) => {
     message: data.message,
     status: "PENDING",
   });
+
+  eventBus.emit(EVENT_TYPES.DONATION_COMPLETED, {
+    donation_id: result.id,
+    campaign_id: result.campaign_id,
+    amount: result.amount,
+  });
+
+  return result;
 };
 
 // READ

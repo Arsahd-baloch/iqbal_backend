@@ -3,6 +3,8 @@ const app = express();
 require('dotenv').config();
 
 const port = process.env.PORT || 3000;
+require('./modules/analytics/analytics.listener');
+require('./modules/fraud/fraud.listener');
 
 const usersRoutes = require('./modules/users/users.routes');
 const rolesRoutes = require('./modules/roles/roles.routes');

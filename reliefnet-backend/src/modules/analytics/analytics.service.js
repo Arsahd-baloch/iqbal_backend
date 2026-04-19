@@ -1,27 +1,36 @@
 const Analytics = require('./analytics.model');
-
+const Snapshot = require('./analytics.snapshot.model');
 // ================= DASHBOARD METRICS =================
 const getDashboardMetrics = async () => {
+  // run BOTH in parallel
   const [
-    donations,
-    campaigns,
-    ngos,
-    volunteers
+    liveDonations,
+    liveCampaigns,
+    liveNgos,
+    liveVolunteers,
+    snapshotMetrics
   ] = await Promise.all([
     Analytics.totalDonations(),
     Analytics.totalCampaigns(),
     Analytics.totalNgos(),
-    Analytics.totalVolunteers()
+    Analytics.totalVolunteers(),
+    Snapshot.getSnapshotMetrics()
   ]);
 
   return {
-    total_donations: donations,
-    total_campaigns: campaigns,
-    total_ngos: ngos,
-    total_volunteers: volunteers
+    // 👇 prefer snapshot if exists, fallback to live
+    total_donations: snapshotMetrics.total_donations ?? liveDonations,
+    donation_count: snapshotMetrics.donation_count ?? 0,
+
+    campaign_count: snapshotMetrics.campaign_count ?? liveCampaigns,
+    total_campaigns: liveCampaigns,
+
+    total_ngos: liveNgos,
+    total_volunteers: liveVolunteers,
+
+    distribution_completed: snapshotMetrics.distribution_completed ?? 0
   };
 };
-
 // ================= SNAPSHOTS =================
 const getSnapshots = async (query) => {
   const page = parseInt(query.page || 1);
@@ -76,8 +85,27 @@ const getForecasts = async (query) => {
   };
 };
 
+const processDonationCompleted = async (payload) => {
+  // Event listener hook for completed donations.
+  // Currently analytic snapshots are not maintained here.
+  return;
+};
+
+const processCampaignCreated = async () => {
+  // Event listener hook for new campaign creation.
+  return;
+};
+
+const processDistributionDelivered = async () => {
+  // Event listener hook for delivered distributions.
+  return;
+};
+
 module.exports = {
   getDashboardMetrics,
   getSnapshots,
-  getForecasts
+  getForecasts,
+  processDonationCompleted,
+  processCampaignCreated,
+  processDistributionDelivered
 };

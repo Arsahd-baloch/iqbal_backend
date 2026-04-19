@@ -1,4 +1,6 @@
 const Campaign = require('./campaigns.model');
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
 
 // ================= CREATE =================
 const createCampaign = async (data, user) => {
@@ -7,7 +9,15 @@ const createCampaign = async (data, user) => {
     created_by: user.id
   };
 
-  return await Campaign.insertCampaign(payload);
+  const result = await Campaign.insertCampaign(payload);
+
+  eventBus.emit(EVENT_TYPES.CAMPAIGN_CREATED , {
+    campaign_id: result.id,
+    name: result.name,
+    created_by: result.created_by
+  })
+  return result;
+
 };
 
 // ================= GET ACTIVE =================
@@ -52,7 +62,13 @@ const getCampaignById = async (id) => {
 
 // ================= UPDATE =================
 const updateCampaign = async (id, data) => {
-  return await Campaign.updateCampaign(id, data);
+  const  result =  await Campaign.updateCampaign(id, data);
+  eventBus.emit(EVENT_TYPES.CAMPAIGN_UPDATED , {
+    campaign_id: id, 
+  changes: data
+  })
+
+  return result;
 };
 
 // ================= DELETE =================

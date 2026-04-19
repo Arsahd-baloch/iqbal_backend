@@ -4,6 +4,9 @@ const jwt = require('jsonwebtoken');
 const authModel = require('./auth.model');
 const rolesModel = require('../roles/roles.model');
 
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
+
 async function registerUser({ name, email, password, role }) {
   const existing = await authModel.findUserByEmail(email);
   if (existing) {
@@ -46,7 +49,7 @@ if (roleInsert.rowCount === 0) {
   };
 }
 
-async function loginUser({ email, password }) {
+async function loginUser({ email, password  }) {
   const user = await authModel.findUserByEmail(email);
 
   if (!user) {
@@ -66,6 +69,14 @@ if (user.status !== 'ACTIVE') {
     await authModel.logSecurityEvent(user.id, 'FAILED_LOGIN');
 
     const attempts = await authModel.increaseFailedAttempts(user.id);
+
+  //     // 🔥 Emit event here
+  // eventBus.emit('user.login.failed', {
+  //   user_id: user.id,
+  //   failed_attempts: attempts,
+  //   ip_address // make sure this is passed into loginUser
+  // });
+
 
     if (attempts >= 5) {
       await authModel.blockUser(user.id);
