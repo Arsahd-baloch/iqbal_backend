@@ -1,0 +1,249 @@
+Good choice — **Node.js + Express** is fast to build and gives you full control. Just don’t let it turn into a messy project — structure matters a lot here.
+
+Here’s exactly what you should do next 👇
+
+---
+
+# 🚀 STEP 1: SETUP PROJECT (RIGHT WAY)
+
+### Initialize project
+
+```bash
+npm init -y
+npm install express cors dotenv bcrypt jsonwebtoken pg prisma
+npm install --save-dev nodemon
+```
+
+---
+
+# 📁 STEP 2: USE A CLEAN FOLDER STRUCTURE
+
+Don’t dump everything in one file.
+
+```id="u8bb7n"
+src/
+│── config/
+│   └── db.js
+│
+│── modules/
+│   ├── auth/
+│   ├── users/
+│   ├── campaigns/
+│   ├── donations/
+│   ├── ngos/
+│
+│── middlewares/
+│   ├── auth.middleware.js
+│   ├── role.middleware.js
+│
+│── utils/
+│── routes/
+│── app.js
+│── server.js
+```
+
+👉 This keeps things scalable like NestJS but using Express.
+
+---
+
+# 🔌 STEP 3: DATABASE CONNECTION
+
+Use Prisma (recommended even with Express):
+
+```bash
+npx prisma init
+```
+
+Update `.env`:
+
+```env
+DATABASE_URL=postgresql://user:password@localhost:5432/ngo_db
+```
+
+Then:
+
+```bash
+npx prisma db pull   # if schema already exists
+npx prisma generate
+```
+
+---
+
+# 🔐 STEP 4: BUILD AUTH FIRST (DON’T SKIP)
+
+## Register
+
+* hash password (bcrypt)
+* save user
+
+## Login
+
+* verify password
+* generate JWT
+
+---
+
+### Example JWT middleware
+
+```js
+// middlewares/auth.middleware.js
+const jwt = require("jsonwebtoken");
+
+module.exports = (req, res, next) => {
+  const token = req.headers.authorization?.split(" ")[1];
+
+  if (!token) return res.status(401).json({ error: "Unauthorized" });
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = decoded;
+    next();
+  } catch {
+    res.status(401).json({ error: "Invalid token" });
+  }
+};
+```
+
+---
+
+# 🧱 STEP 5: BUILD FIRST MODULE (VERTICAL SLICE)
+
+👉 Start with **Campaigns**
+
+Implement:
+
+### Controller
+
+```js
+POST /campaigns
+GET /campaigns
+GET /campaigns/:id
+```
+
+### Service logic
+
+* create campaign
+* fetch campaigns
+
+### DB layer (Prisma)
+
+---
+
+# 🔁 STEP 6: FOLLOW THIS BUILD ORDER
+
+Don’t jump randomly:
+
+1. ✅ Auth
+2. ✅ Users + Roles
+3. ✅ NGOs
+4. ✅ Campaigns
+5. ✅ Donations
+6. ✅ Transactions
+7. ✅ Distribution
+8. ✅ Volunteers
+
+---
+
+# 🧪 STEP 7: TEST EVERY ENDPOINT
+
+Use:
+
+* Postman
+* Thunder Client
+
+Test:
+
+* valid input
+* invalid input
+* unauthorized access
+
+---
+
+# ⚙️ STEP 8: ADD VALIDATION
+
+Use:
+
+```bash
+npm install zod
+```
+
+Example:
+
+```js
+const { z } = require("zod");
+
+const schema = z.object({
+  title: z.string(),
+  goal_amount: z.number().positive()
+});
+```
+
+---
+
+# 🔐 STEP 9: ROLE-BASED ACCESS
+
+Example:
+
+```js
+// role.middleware.js
+module.exports = (roles) => {
+  return (req, res, next) => {
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    next();
+  };
+};
+```
+
+---
+
+# 💳 STEP 10: ADD PAYMENTS (LATER)
+
+After donations:
+
+* integrate Stripe or local gateway
+* implement `/payments/webhook`
+
+---
+
+# 🧠 KEY ADVICE (IMPORTANT)
+
+### Don’t do this:
+
+* ❌ Build all routes first
+* ❌ Skip auth
+* ❌ Mix business logic in controllers
+* ❌ Ignore error handling
+
+### Do this:
+
+* ✅ One feature → complete → test → move on
+* ✅ Keep controllers thin
+* ✅ Use services for logic
+
+---
+
+# 🎯 YOUR IMMEDIATE NEXT TASK
+
+👉 Do ONLY this now:
+
+1. Setup Express server
+2. Connect Prisma
+3. Build:
+
+   * `POST /auth/register`
+   * `POST /auth/login`
+4. Add JWT middleware
+5. Test in Postman
+
+---
+
+If you want, I can give you next:
+
+* 🔥 Complete **Express starter boilerplate**
+* 🔥 Auth module fully coded
+* 🔥 Campaign module ready-to-run
+
+Just say:
+👉 *“give me express starter code”*

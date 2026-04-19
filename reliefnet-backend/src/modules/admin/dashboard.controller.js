@@ -33,10 +33,6 @@ async function getRecentActivity(req, res) {
 }
 
 
-
-
-const {  } = require('./dashboard.service');
-
 async function getAnalytics(req, res) {
   try {
     const data = await fetchAnalytics();

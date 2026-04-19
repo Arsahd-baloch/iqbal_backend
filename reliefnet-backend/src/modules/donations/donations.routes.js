@@ -1,15 +1,25 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { donateToCampaign, getCampaignDonations } = require('./donations.controller');
-const { processPayment } = require('./donations.controller');
+const controller = require("./donations.controller");
+const {authenticate} = require("../../middleware/auth.middleware");
+
+// Donations
+router.get("/", authenticate, controller.getDonations);
+router.get("/:id", authenticate, controller.getDonationById);
+router.patch("/:id/verify", authenticate, controller.verifyDonation);
+router.patch("/:id/cancel", authenticate, controller.cancelDonation);
+
+// Transactions
+router.post("/:id/transactions", authenticate, controller.createTransaction);
+router.get("/:id/transactions", authenticate, controller.getDonationTransactions);
+router.get("/transactions/:id", authenticate, controller.getTransaction);
+
+// Webhook
+router.post("/payments/webhook", controller.handleWebhook);
 
 
 
-router.post('/donate', donateToCampaign);
-router.get('/campaign/:id', getCampaignDonations);
-router.post('/pay', processPayment);
 module.exports = router;
-
 
 // 💰 DONATIONS
 // Create donation

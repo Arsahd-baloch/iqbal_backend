@@ -10,11 +10,11 @@ const ngosRoutes = require('./modules/ngos/ngos.routes');
 const campaignsRoutes = require('./modules/campaigns/campaigns.routes');
 const donationsRoutes = require('./modules/donations/donations.routes');
 const inventoryRoutes = require('./modules/inventory/inventory.routes');
-const beneficiariesRoutes = require('./modules/inventory/beneficiaries.routes');
-const distributionRoutes = require('./modules/inventory/distribution.routes');
+const beneficiariesRoutes = require('./modules/beneficiaries/beneficiaries.routes');
+const distributionRoutes = require('./modules/distribution/distribution.routes');
 const deliveryRoutes = require('./modules/inventory/delivery.routes');
 const tasksRoutes = require('./modules/tasks/tasks.routes');
-const volunteersRoutes = require('./modules/tasks/volunteers.routes');
+const volunteersRoutes = require('./modules/volunteers/volunteers.routes');
 const adminRoutes = require('./modules/admin/dashboard.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const fraudRoutes = require('./modules/fraud/fraud.routes');
@@ -25,7 +25,7 @@ const loggerMiddleware = require('./middleware/logger.middleware');
 
 
 app.use(express.json());
-app.use(loggerMiddleware);
+// app.use(loggerMiddleware);
 app.get('/', (req, res) => {
   res.send('Backend is live!');
 });
@@ -49,6 +49,26 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/fraud', fraudRoutes);
 app.use('/api/reports', reportRoutes);
 
+// Payments webhook route (separate from donations routes)
+const donationsController = require('./modules/donations/donations.controller');
+app.post('/api/payments/webhook', donationsController.handleWebhook);
+
+// Error handler middleware
+app.use((err, req, res, next) => {
+  console.error('ERROR:', err.message);
+
+  const status = err.statusCode ||
+    (/not found/i.test(err.message) ? 404 :
+      /(required|invalid|must be|quantity must|address required|name required|item name required|amount required)/i.test(err.message)
+        ? 400 :
+        500);
+
+  res.status(status).json({
+    success: false,
+    message: err.message || 'Internal Server Error',
+    error: process.env.NODE_ENV === 'test' ? { message: err.message } : undefined
+  });
+});
 
 // ✅ ONLY run server if NOT in test mode
 if (process.env.NODE_ENV !== 'test') {

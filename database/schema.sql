@@ -1,26 +1,31 @@
--- ===============================
--- ENUM TYPES
--- ===============================
+CREATE TYPE donation_type AS ENUM ('MONEY','ITEMS','BOTH','VOLUNTEER');
 
-CREATE TYPE donation_mode AS ENUM ('MONEY','ITEMS','BOTH','VOLUNTEER');
-CREATE TYPE user_status AS ENUM ('active','pending','suspended','deleted');
+CREATE TYPE user_status AS ENUM ('ACTIVE','PENDING','SUSPENDED','DELETED');
+
 CREATE TYPE audit_action AS ENUM ('CREATE','UPDATE','DELETE','LOGIN','VERIFY','APPROVE');
+
 CREATE TYPE verification_status AS ENUM ('PENDING','VERIFIED','REJECTED');
+
 CREATE TYPE fraud_severity AS ENUM ('LOW','MEDIUM','HIGH','CRITICAL');
+
 CREATE TYPE fraud_status AS ENUM ('OPEN','IN_PROGRESS','RESOLVED','CLOSED');
+
 CREATE TYPE campaign_status AS ENUM ('DRAFT','ACTIVE','CLOSED');
+
 CREATE TYPE distribution_status AS ENUM ('PENDING','APPROVED','REJECTED','IN_TRANSIT','DELIVERED','CANCELLED');
+
 CREATE TYPE offline_action_status AS ENUM ('PENDING','COMPLETED','FAILED');
-CREATE TYPE donation_type AS ENUM ('money','items','both');
-CREATE TYPE donation_status AS ENUM ('pending','completed','cancelled','failed','refunded');
-CREATE TYPE transaction_status AS ENUM ('pending','success','failed','refunded','cancelled');
+
+CREATE TYPE donation_status AS ENUM ('PENDING','COMPLETED','CANCELLED','FAILED','REFUNDED');
+
+CREATE TYPE transaction_status AS ENUM ('PENDING','SUCCESS','FAILED','REFUNDED','CANCELLED');
+
 CREATE TYPE gender AS ENUM ('MALE','FEMALE','OTHER','PREFER_NOT_TO_SAY');
+
 CREATE TYPE task_status AS ENUM ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED');
+
 CREATE TYPE report_type AS ENUM ('DAILY','WEEKLY','MONTHLY','CUSTOM');
 
--- ===============================
--- USERS
--- ===============================
 
 CREATE TABLE users (
     id BIGSERIAL PRIMARY KEY,
@@ -31,29 +36,25 @@ CREATE TABLE users (
     phone TEXT UNIQUE,
     profile_pic TEXT,
     language_pref TEXT,
-    status user_status NOT NULL,
+    status user_status NOT NULL DEFAULT 'PENDING',
     email_verified_at TIMESTAMP,
     phone_verified_at TIMESTAMP,
     two_factor_enabled BOOLEAN DEFAULT FALSE,
     last_login_at TIMESTAMP,
     is_blocked BOOLEAN DEFAULT FALSE,
-    deleted_at TIMESTAMP,
     failed_login_attempts INT DEFAULT 0,
     locked_until TIMESTAMP,
+    deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Active users view
+CREATE UNIQUE INDEX unique_active_user_email
+ON users(email) WHERE deleted_at IS NULL;
+
 CREATE VIEW active_users AS
 SELECT * FROM users WHERE deleted_at IS NULL;
 
--- Partial unique index for soft deletes
-CREATE UNIQUE INDEX unique_active_email ON users(email) WHERE deleted_at IS NULL;
-
--- ===============================
--- ROLES & PERMISSIONS
--- ===============================
 
 CREATE TABLE roles (
     id BIGSERIAL PRIMARY KEY,
@@ -75,8 +76,6 @@ CREATE TABLE permissions (
     resource TEXT NOT NULL,
     action TEXT NOT NULL,
     scope TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(resource, action, scope)
 );
 
@@ -86,21 +85,16 @@ CREATE TABLE role_permissions (
     PRIMARY KEY (role_id, permission_id)
 );
 
--- ===============================
--- LOGIN & AUDIT LOGS
--- ===============================
-
 CREATE TABLE login_history (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT REFERENCES users(id),
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
     login_time TIMESTAMP NOT NULL,
     success BOOLEAN NOT NULL,
     user_agent TEXT,
     ip_address TEXT,
-    location TEXT
+    location TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
 );
-
-CREATE INDEX idx_login_user ON login_history(user_id);
 
 CREATE TABLE audit_logs (
     id BIGSERIAL PRIMARY KEY,
@@ -114,11 +108,14 @@ CREATE TABLE audit_logs (
     created_at TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX idx_audit_user ON audit_logs(user_id);
+CREATE TABLE security_logs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    action TEXT,
+    ip_address TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
 
--- ===============================
--- NGOS
--- ===============================
 
 CREATE TABLE ngos (
     id BIGSERIAL PRIMARY KEY,
@@ -127,9 +124,9 @@ CREATE TABLE ngos (
     address TEXT NOT NULL,
     contact_info JSONB,
     verification_status verification_status DEFAULT 'PENDING',
-    verified_by_id BIGINT REFERENCES users(id),
+    verified_by_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     deleted_at TIMESTAMP,
-    created_by BIGINT REFERENCES users(id),
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -140,102 +137,109 @@ CREATE VIEW active_ngos AS
 SELECT * FROM ngos WHERE deleted_at IS NULL;
 
 
--- ===============================
--- LOOKUP TABLES
--- ===============================
-
-CREATE TABLE campaign_types (
-    id SMALLSERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT NOW()
-);
-
-CREATE TABLE analytics_modules (
-    id SMALLSERIAL PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT NOW()
-);
-
-
--- ===============================
--- CAMPAIGNS
--- ===============================
-
 CREATE TABLE campaigns (
     id BIGSERIAL PRIMARY KEY,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
-    slug TEXT UNIQUE,
-    ngo_id BIGINT REFERENCES ngos(id),
-    created_by BIGINT REFERENCES users(id),
-    updated_by BIGINT REFERENCES users(id),
-    approved_by BIGINT REFERENCES users(id),
-    campaign_type_id SMALLINT REFERENCES campaign_types(id),
+    slug TEXT,
+    ngo_id BIGINT REFERENCES ngos(id) ON DELETE SET NULL,
+    created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    updated_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    approved_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+
+    campaign_type_id SMALLINT,
+
     donation_type donation_type,
     priority INT,
-    goal_amount DECIMAL(18,0),
+
+    goal_amount NUMERIC(18,2),
     goal_quantity INT,
-    total_amount DECIMAL(18,0),
+    total_amount NUMERIC(18,2) DEFAULT 0,
     total_quantity INT DEFAULT 0,
     donor_count INT DEFAULT 0,
+
     start_date TIMESTAMP,
     end_date TIMESTAMP,
-    status campaign_status NOT NULL,
+
+    status campaign_status NOT NULL DEFAULT 'DRAFT',
+
     media_links JSONB,
     approved_at TIMESTAMP,
+
     deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX idx_campaign_media ON campaigns USING GIN (media_links);
-CREATE VIEW active_campaigns AS SELECT * FROM campaigns WHERE deleted_at IS NULL;
+-- only active campaign slug unique
+CREATE UNIQUE INDEX uniq_active_campaign_slug
+ON campaigns(slug)
+WHERE deleted_at IS NULL AND status = 'ACTIVE';
 
--- ===============================
--- CAMPAIGN DONATIONS & TRANSACTIONS
--- ===============================
+CREATE INDEX idx_campaign_media ON campaigns USING GIN (media_links);
+CREATE INDEX idx_campaign_ngo ON campaigns(ngo_id);
+
+CREATE VIEW active_campaigns AS
+SELECT * FROM campaigns WHERE deleted_at IS NULL;
+
 
 CREATE TABLE campaign_donations (
     id BIGSERIAL PRIMARY KEY,
     campaign_id BIGINT REFERENCES campaigns(id) ON DELETE CASCADE NOT NULL,
-    donor_id BIGINT REFERENCES users(id),
+    donor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+
     donation_type donation_type NOT NULL,
-    amount DOUBLE PRECISION,
+
+    amount NUMERIC(18,2),
     quantity INT,
+
     donor_name TEXT,
     donor_email TEXT,
     message TEXT,
+
     payment_reference TEXT,
     proof_image TEXT,
-    status donation_status NOT NULL DEFAULT 'pending',
-    verified_by BIGINT REFERENCES users(id),
+
+    status donation_status NOT NULL DEFAULT 'PENDING',
+
+    verified_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     verified_at TIMESTAMP,
+
     donated_at TIMESTAMP DEFAULT NOW(),
-    CONSTRAINT check_amount_positive CHECK (amount > 0)
+
+    CONSTRAINT chk_amount_positive
+    CHECK (amount IS NULL OR amount > 0),
+
+    CONSTRAINT chk_quantity_positive
+    CHECK (quantity IS NULL OR quantity > 0)
 );
+
+CREATE INDEX idx_donations_campaign ON campaign_donations(campaign_id);
+CREATE INDEX idx_donations_user ON campaign_donations(donor_id);
 
 CREATE TABLE donation_transactions (
     id BIGSERIAL PRIMARY KEY,
     donation_id BIGINT REFERENCES campaign_donations(id) ON DELETE CASCADE,
+
     provider TEXT,
     provider_txn_id TEXT UNIQUE,
+
     payment_method TEXT,
-    amount DECIMAL(18,2),
+
+    amount NUMERIC(18,2),
     currency CHAR(3),
+
     status transaction_status NOT NULL,
+
     failure_reason TEXT,
     provider_response JSONB,
+
     processed_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX idx_provider_response ON donation_transactions USING GIN (provider_response);
+CREATE INDEX idx_txn_provider_response ON donation_transactions USING GIN (provider_response);
 
--- ===============================
--- BENEFICIARIES
--- ===============================
 
 CREATE TABLE beneficiaries (
     id BIGSERIAL PRIMARY KEY,
@@ -244,97 +248,115 @@ CREATE TABLE beneficiaries (
     gender gender,
     address TEXT NOT NULL,
     phone TEXT,
+
     verification_status verification_status DEFAULT 'PENDING',
-    verified_by_id BIGINT REFERENCES users(id),
+    verified_by_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+
     deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW(),
-    CONSTRAINT check_age_valid CHECK (age >= 0 AND age <= 120)
+
+    CONSTRAINT chk_age_valid
+    CHECK (age IS NULL OR (age >= 0 AND age <= 120))
 );
 
-CREATE VIEW active_beneficiaries AS SELECT * FROM beneficiaries WHERE deleted_at IS NULL;
-
--- ===============================
--- INVENTORY
--- ===============================
 
 CREATE TABLE inventory (
     id BIGSERIAL PRIMARY KEY,
-    ngo_id BIGINT REFERENCES ngos(id),
+    ngo_id BIGINT REFERENCES ngos(id) ON DELETE SET NULL,
     item_name TEXT NOT NULL,
     quantity INT NOT NULL,
     unit TEXT,
     low_stock_alert INT,
-    deleted_at TIMESTAMP,
     last_updated TIMESTAMP DEFAULT NOW(),
-    CONSTRAINT check_quantity_positive CHECK (quantity > 0)
+    deleted_at TIMESTAMP,
+
+    CONSTRAINT chk_inventory_qty
+    CHECK (quantity > 0)
 );
 
--- ===============================
--- DISTRIBUTION REQUESTS
--- ===============================
+CREATE INDEX idx_inventory_ngo ON inventory(ngo_id);
+
+
 
 CREATE TABLE distribution_requests (
     id BIGSERIAL PRIMARY KEY,
-    campaign_id BIGINT REFERENCES campaigns(id),
-    beneficiary_id BIGINT REFERENCES beneficiaries(id),
-    item_id BIGINT REFERENCES inventory(id),
+    campaign_id BIGINT REFERENCES campaigns(id) ON DELETE CASCADE,
+    beneficiary_id BIGINT REFERENCES beneficiaries(id) ON DELETE CASCADE,
+    item_id BIGINT REFERENCES inventory(id) ON DELETE SET NULL,
+
     quantity INT NOT NULL,
+
     status distribution_status DEFAULT 'PENDING',
+
     request_date TIMESTAMP DEFAULT NOW(),
-    approved_by BIGINT REFERENCES users(id),
+
+    approved_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     approved_at TIMESTAMP,
+
     deleted_at TIMESTAMP,
-    CONSTRAINT check_quantity_positive CHECK (quantity > 0)
+
+    CONSTRAINT chk_distribution_qty
+    CHECK (quantity > 0)
 );
+
+CREATE INDEX idx_distribution_campaign ON distribution_requests(campaign_id);
+CREATE INDEX idx_distribution_beneficiary ON distribution_requests(beneficiary_id);
+
+
 
 CREATE TABLE delivery_verification (
     id BIGSERIAL PRIMARY KEY,
-    distribution_id BIGINT REFERENCES distribution_requests(id),
+    distribution_id BIGINT REFERENCES distribution_requests(id) ON DELETE CASCADE,
+
     delivery_proof TEXT,
     delivered_at TIMESTAMP,
-    verified_by_id BIGINT REFERENCES users(id),
+
+    verified_by_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
     verified_at TIMESTAMP DEFAULT NOW()
 );
 
--- ===============================
--- TASKS & VOLUNTEERS
--- ===============================
-
 CREATE TABLE tasks (
     id BIGSERIAL PRIMARY KEY,
-    campaign_id BIGINT REFERENCES campaigns(id),
+    campaign_id BIGINT REFERENCES campaigns(id) ON DELETE CASCADE,
     description TEXT NOT NULL,
+
     start_time TIMESTAMP,
     end_time TIMESTAMP,
+
     status task_status DEFAULT 'PENDING',
-    created_by BIGINT REFERENCES users(id),
-    updated_by BIGINT REFERENCES users(id),
+
+    created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    updated_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+
     deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX idx_task_campaign ON tasks(campaign_id);
-
 CREATE TABLE volunteers (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT REFERENCES users(id) UNIQUE,
+    user_id BIGINT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     skills TEXT,
     availability TEXT,
-    assigned_task_id BIGINT REFERENCES tasks(id),
     joined_at TIMESTAMP DEFAULT NOW(),
     left_at TIMESTAMP,
     deleted_at TIMESTAMP
 );
 
--- ===============================
--- ANALYTICS, FORECASTS, REPORTS
--- ===============================
+-- FIX: proper many-to-many assignment
+CREATE TABLE volunteer_tasks (
+    volunteer_id BIGINT REFERENCES volunteers(id) ON DELETE CASCADE,
+    task_id BIGINT REFERENCES tasks(id) ON DELETE CASCADE,
+    assigned_at TIMESTAMP DEFAULT NOW(),
+    status task_status DEFAULT 'PENDING',
+    PRIMARY KEY (volunteer_id, task_id)
+);
+
 
 CREATE TABLE analytics_snapshots (
     id BIGSERIAL PRIMARY KEY,
-    module_id SMALLINT REFERENCES analytics_modules(id),
+    module_id SMALLINT,
     metric_name TEXT NOT NULL,
     value DOUBLE PRECISION NOT NULL,
     snapshot_time TIMESTAMP DEFAULT NOW()
@@ -342,9 +364,9 @@ CREATE TABLE analytics_snapshots (
 
 CREATE TABLE forecasts (
     id BIGSERIAL PRIMARY KEY,
-    campaign_id BIGINT REFERENCES campaigns(id),
-    predicted_donation DOUBLE PRECISION NOT NULL,
-    predicted_needs DOUBLE PRECISION NOT NULL,
+    campaign_id BIGINT REFERENCES campaigns(id) ON DELETE CASCADE,
+    predicted_donation NUMERIC(18,2) NOT NULL,
+    predicted_needs NUMERIC(18,2) NOT NULL,
     confidence_interval DOUBLE PRECISION,
     generated_at TIMESTAMP DEFAULT NOW()
 );
@@ -353,52 +375,7 @@ CREATE TABLE reports (
     id BIGSERIAL PRIMARY KEY,
     report_type report_type NOT NULL,
     filters JSONB,
-    generated_by BIGINT REFERENCES users(id),
+    generated_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
     generated_at TIMESTAMP DEFAULT NOW(),
     data_json JSONB NOT NULL
 );
-
--- ===============================
--- SECURITY LOGS
--- ===============================
-
-CREATE TABLE security_logs (
-    id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT,
-    action TEXT,
-    ip_address TEXT,
-    created_at TIMESTAMP DEFAULT NOW()
-);
-
--- ===============================
--- UPDATED_AT TRIGGER
--- ===============================
-
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
--- Apply to main tables
-CREATE TRIGGER set_users_updated_at BEFORE UPDATE ON users
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_roles_updated_at BEFORE UPDATE ON roles
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_ngos_updated_at BEFORE UPDATE ON ngos
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_campaigns_updated_at BEFORE UPDATE ON campaigns
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_beneficiaries_updated_at BEFORE UPDATE ON beneficiaries
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER set_tasks_updated_at BEFORE UPDATE ON tasks
-FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-

@@ -1,32 +1,45 @@
-const pool = require('../../config/db');
+const db = require("../../config/db");
 
-async function insertTransaction({
-  donation_id,
-  provider,
-  provider_txn_id,
-  payment_method,
-  amount,
-  currency
-}) {
-
-  const result = await pool.query(
-    `INSERT INTO donation_transactions
+exports.create = async (data) => {
+  const { rows } = await db.query(
+    `INSERT INTO donation_transactions 
      (donation_id, provider, provider_txn_id, payment_method, amount, currency, status)
-     VALUES ($1,$2,$3,$4,$5,$6,'success')
-     RETURNING id, donation_id, status`,
-    [donation_id, provider, provider_txn_id, payment_method, amount, currency]
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     RETURNING *`,
+    [data.donation_id, data.provider, data.provider_txn_id, data.payment_method, data.amount, data.currency, data.status]
   );
+  return rows[0];
+};
 
-  return result.rows[0];
-}
+exports.findByProviderTxnId = async (id) => {
+  const { rows } = await db.query(
+    `SELECT * FROM donation_transactions WHERE provider_txn_id=$1`,
+    [id]
+  );
+  return rows[0];
+};
 
-async function markDonationCompleted(donationId) {
-  await pool.query(
-    `UPDATE campaign_donations
-     SET status = 'completed'
-     WHERE id = $1`,
+exports.updateStatus = async (id, status, payload, client = db) => {
+  const { rows } = await client.query(
+    `UPDATE donation_transactions 
+     SET status=$1, provider_response=$2, processed_at=NOW()
+     WHERE id=$3 RETURNING *`,
+    [status, payload, id]
+  );
+  return rows[0];
+};
+
+exports.findById = async (id) => {
+  const { rows } = await db.query(
+    `SELECT * FROM donation_transactions WHERE id=$1`,
+    [id]
+  );
+  return rows[0];
+};
+exports.findByDonationId = async (donationId) => {
+  const { rows } = await db.query(
+    `SELECT * FROM donation_transactions WHERE donation_id=$1`,
     [donationId]
   );
-}
-
-module.exports = { insertTransaction, markDonationCompleted };
+  return rows;
+};

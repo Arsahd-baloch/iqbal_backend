@@ -1,34 +1,71 @@
-const { createDonation, fetchCampaignDonations, handlePayment } = require('./donations.service');
+const service = require("./donations.service");
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+exports.createDonation = asyncHandler(async (req, res) => {
+  const result = await service.createDonation({
+    campaignId: Number(req.params.id),
+    userId: req.user?.id,
+    ...req.body,
+  });
+
+  res.status(201).json({ success: true, data: result });
+});
+
+exports.getDonations = asyncHandler(async (req, res) => {
+  const result = await service.getDonations({
+    campaign_id: req.query.campaign_id,
+    status: req.query.status,
+    donor_id: req.user?.id,
+  });
+
+  res.json({ success: true, data: result });
+});
+
+exports.getDonationById = asyncHandler(async (req, res) => {
+  const result = await service.getDonationById(Number(req.params.id));
+  res.json({ success: true, data: result });
+});
+
+exports.verifyDonation = asyncHandler(async (req, res) => {
+  const result = await service.verifyDonation(
+    Number(req.params.id),
+    req.user.id
+  );
+
+  res.json({ success: true, message: "Verified", data: result });
+});
+
+exports.cancelDonation = asyncHandler(async (req, res) => {
+  const result = await service.cancelDonation(Number(req.params.id));
+  res.json({ success: true, message: "Cancelled", data: result });
+});
+
+exports.createTransaction = asyncHandler(async (req, res) => {
+  const result = await service.createTransaction(
+    Number(req.params.id),
+    req.body
+  );
+
+  res.status(201).json({ success: true, data: result });
+});
+
+exports.getTransaction = asyncHandler(async (req, res) => {
+  const result = await service.getTransaction(Number(req.params.id));
+  res.json({ success: true, data: result });
+});
+
+exports.handleWebhook = asyncHandler(async (req, res) => {
+  await service.handleWebhook(req.body);
+  res.status(200).json({ received: true });
+});
 
 
+exports.getDonationTransactions = asyncHandler(async (req, res) => {
+  const data = await service.getDonationTransactions(
+    Number(req.params.id)
+  );
 
-async function donateToCampaign(req, res) {
-  try {
-    const donation = await createDonation(req.body);
-    res.status(201).json(donation);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-}
-
-async function getCampaignDonations(req, res) {
-  try {
-    const donations = await fetchCampaignDonations(req.params.id);
-    res.status(200).json(donations);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-}
-
-
-
-async function processPayment(req, res) {
-  try {
-    const payment = await handlePayment(req.body);
-    res.status(201).json(payment);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-}
-
-module.exports = { donateToCampaign, getCampaignDonations ,processPayment};
+  res.json({ success: true, data });
+});

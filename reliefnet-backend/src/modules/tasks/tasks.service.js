@@ -1,7 +1,40 @@
-const { insertTask } = require('./tasks.model');
+const Task = require('./tasks.model');
 
-async function addTask(data) {
-  return await insertTask(data);
-}
+// CREATE
+const createTask = async (data) => {
+  return await Task.createTask(data);
+};
 
-module.exports = { addTask };
+// GET ONE
+const getTaskById = async (id) => {
+  const task = await Task.getTaskById(id);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+// LIST
+const getTasks = async (filters) => {
+  return await Task.getTasks(filters);
+};
+
+// UPDATE
+const updateTask = async (id, data) => {
+  const task = await Task.updateTask(id, data);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+// DELETE
+const deleteTask = async (id) => {
+  const task = await Task.deleteTask(id);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+module.exports = {
+  createTask,
+  getTaskById,
+  getTasks,
+  updateTask,
+  deleteTask
+};

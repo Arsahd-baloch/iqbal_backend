@@ -49,7 +49,7 @@ async function updateUserStatus(id, status) {
     SET status = $1,
         updated_at = NOW()
     WHERE id = $2 AND deleted_at IS NULL
-    RETURNING id, is_blocked, locked_until
+    RETURNING id, status, is_blocked, locked_until
   `, [status, id]);
 
   return res.rows[0];

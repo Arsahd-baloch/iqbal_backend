@@ -1,0 +1,1 @@
+ALTER TABLE beneficiaries ADD COLUMN user_id BIGINT UNIQUE REFERENCES users(id);

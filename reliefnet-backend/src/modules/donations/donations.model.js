@@ -1,57 +1,61 @@
-const pool = require('../../config/db');
+const db = require("../../config/db");
 
-async function insertDonation({
-  campaign_id,
-  donor_id,
-  donation_type,
-  amount,
-  quantity
-}) {
-
-  const result = await pool.query(
-    `INSERT INTO campaign_donations
-     (campaign_id, donor_id, donation_type, amount, quantity)
-     VALUES ($1,$2,$3,$4,$5)
-     RETURNING id, campaign_id, amount, quantity, status`,
-    [campaign_id, donor_id, donation_type, amount || null, quantity || null]
+exports.create = async (data) => {
+  const { rows } = await db.query(
+    `INSERT INTO campaign_donations 
+     (campaign_id, donor_id, donation_type, amount, quantity, donor_name, donor_email, message, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     RETURNING *`,
+    [data.campaign_id, data.donor_id, data.donation_type, data.amount, data.quantity, data.donor_name, data.donor_email, data.message, data.status]
   );
+  return rows[0];
+};
 
-  return result.rows[0];
-}
-
-async function getDonationsByCampaign(campaignId) {
-  const result = await pool.query(
-    `SELECT * FROM campaign_donations WHERE campaign_id = $1`,
-    [campaignId]
+exports.findById = async (id) => {
+  const { rows } = await db.query(
+    "SELECT * FROM campaign_donations WHERE id=$1",
+    [id]
   );
-  return result.rows;
-}
+  return rows[0];
+};
 
-async function updateCampaignTotals(donation) {
+exports.findAll = async (filters = {}) => {
+  let q = `SELECT * FROM campaign_donations WHERE 1=1`;
+  let v = [];
 
-  if (donation.amount) {
-    await pool.query(
-      `UPDATE campaigns
-       SET total_amount = COALESCE(total_amount,0) + $1,
-           donor_count = donor_count + 1
-       WHERE id = $2`,
-      [donation.amount, donation.campaign_id]
-    );
+  if (filters.campaign_id) {
+    v.push(filters.campaign_id);
+    q += ` AND campaign_id=$${v.length}`;
   }
 
-  if (donation.quantity) {
-    await pool.query(
-      `UPDATE campaigns
-       SET total_quantity = total_quantity + $1,
-           donor_count = donor_count + 1
-       WHERE id = $2`,
-      [donation.quantity, donation.campaign_id]
-    );
+  if (filters.status) {
+    v.push(filters.status);
+    q += ` AND status=$${v.length}`;
   }
-}
 
-module.exports = {
-  insertDonation,
-  getDonationsByCampaign,
-  updateCampaignTotals
+  if (filters.donor_id) {
+    v.push(filters.donor_id);
+    q += ` AND donor_id=$${v.length}`;
+  }
+
+  const { rows } = await db.query(q, v);
+  return rows;
+};
+
+exports.updateStatus = async (id, status, client = db) => {
+  const { rows } = await client.query(
+    `UPDATE campaign_donations SET status=$1 WHERE id=$2 RETURNING *`,
+    [status, id]
+  );
+  return rows[0];
+};
+
+exports.verify = async (id, data) => {
+  const { rows } = await db.query(
+    `UPDATE campaign_donations 
+     SET status=$1, verified_by=$2, verified_at=$3 
+     WHERE id=$4 RETURNING *`,
+    [data.status, data.verified_by, data.verified_at, id]
+  );
+  return rows[0];
 };

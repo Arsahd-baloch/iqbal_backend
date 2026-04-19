@@ -31,7 +31,7 @@ async function deleteUser(id) {
   return deleted;
 }
 async function changeStatus(id, status) {
-  const allowed = ['ACTIVE', 'PENDING', 'SUSPENDED'];
+  const allowed = ['ACTIVE', 'PENDING', 'SUSPENDED', 'DELETED'];
 
   if (!allowed.includes(status)) {
     throw new Error('Invalid status');

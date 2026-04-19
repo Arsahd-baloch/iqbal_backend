@@ -1,9 +1,44 @@
 const express = require('express');
 const router = express.Router();
-const { createCampaign, getActiveCampaigns } = require('./campaigns.controller');
 
-router.post('/create', createCampaign);
+const {
+  createCampaign,
+  getActiveCampaigns,
+  getCampaigns,
+  getCampaignById,
+  updateCampaign,
+  deleteCampaign,
+  activateCampaign,
+  closeCampaign,
+  getSummary
+} = require('./campaigns.controller');
+
+const { createDonation } = require('../donations/donations.controller');
+
+const { authenticate, allowRoles, optionalAuth } = require('../../middleware/auth.middleware');
+const {validate} = require('../../middleware/validate.middleware');
+const {requireCampaignOwner} = require('../../middleware/campaignOwner');
+const {createCampaignSchema , updateCampaignSchema , statusSchema} = require('./campaings.validation')
+
+//==================Public ==================
 router.get('/active', getActiveCampaigns);
+router.get('/', getCampaigns);
+router.get('/:id', getCampaignById);
+
+// ================= CORE =================
+router.post('/create',authenticate, allowRoles(['ngo_admin', 'admin']), validate(createCampaignSchema), createCampaign);
+router.post('/:id/donations', authenticate, createDonation);
+
+
+// ================= LIFECYCLE =================
+router.patch('/:id', authenticate, validate(updateCampaignSchema), requireCampaignOwner, updateCampaign);
+router.delete('/:id', authenticate, requireCampaignOwner, deleteCampaign);
+
+router.patch('/:id/activate', authenticate, validate(statusSchema), allowRoles(['admin']), activateCampaign);
+router.patch('/:id/close', authenticate, validate(statusSchema), allowRoles(['admin']), closeCampaign);
+
+// ================= ANALYTICS =================
+router.get('/:id/summary', getSummary);
 
 module.exports = router;
 
