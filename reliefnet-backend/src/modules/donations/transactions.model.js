@@ -11,14 +11,19 @@ exports.create = async (data) => {
   return rows[0];
 };
 
-exports.findByProviderTxnId = async (id) => {
-  const { rows } = await db.query(
-    `SELECT * FROM donation_transactions WHERE provider_txn_id=$1`,
-    [id]
-  );
-  return rows[0];
-};
+exports.findByProviderTxnId = async (txnId, client = db, forUpdate = false) => {
+  let query = `
+    SELECT * FROM donation_transactions
+    WHERE provider_txn_id = $1
+  `;
 
+  if (forUpdate) {
+    query += ` FOR UPDATE`;
+  }
+
+  const res = await client.query(query, [txnId]);
+  return res.rows[0];
+};
 exports.updateStatus = async (id, status, payload, client = db) => {
   const { rows } = await client.query(
     `UPDATE donation_transactions 

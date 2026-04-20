@@ -185,52 +185,64 @@ const updateStatus = async (id, status) => {
 
 // ================= SUMMARY =================
 const getCampaignSummary = async (id) => {
-  const result = await db.query(
-    `
-    SELECT
-      c.id,
-      c.goal_amount,
-      COALESCE(SUM(cd.amount), 0) AS total_donations,
-      COUNT(DISTINCT cd.donor_id) AS donor_count,
-      CASE
-        WHEN c.goal_amount > 0
-        THEN (COALESCE(SUM(cd.amount),0) / c.goal_amount) * 100
-        ELSE 0
+  const { rows } = await db.query(`
+    SELECT 
+      id,
+      goal_amount,
+      total_amount AS total_donations,
+      donor_count,
+      CASE 
+        WHEN goal_amount > 0 
+        THEN (total_amount / goal_amount) * 100
+        ELSE 0 
       END AS progress
-    FROM campaigns c
-    LEFT JOIN campaign_donations cd ON cd.campaign_id = c.id
-    WHERE c.id = $1
-    GROUP BY c.id
-    `,
-    [id]
-  );
+    FROM campaigns
+    WHERE id = $1
+  `, [id]);
 
-  return result.rows[0];
+  return rows[0];
 };
+exports.incrementStats = async (input, client) => {
+  let campaignId, amount, quantity;
 
-exports.incrementStats = async (donationId, client) => {
-  const { rows } = await client.query(
-    `SELECT campaign_id, amount, quantity 
-     FROM campaign_donations WHERE id=$1`,
-    [donationId]
-  );
+  // ✅ NEW STYLE (preferred)
+  if (typeof input === 'object') {
+    campaignId = input.campaign_id;
+    amount = input.amount || 0;
+    quantity = input.quantity || 0;
+  } 
+  // ✅ OLD STYLE (fallback — DO NOT BREAK EXISTING CODE)
+  else {
+    const { rows } = await client.query(
+      `SELECT campaign_id, amount, quantity 
+       FROM campaign_donations WHERE id=$1`,
+      [input]
+    );
 
-  const d = rows[0];
+    const d = rows[0];
 
-  const amount = typeof d.amount === 'string' ? parseFloat(d.amount) : d.amount;
-  const quantity = d.quantity === null ? null : typeof d.quantity === 'string' ? parseInt(d.quantity) : d.quantity;
-  const campaignId = typeof d.campaign_id === 'string' ? parseInt(d.campaign_id) : d.campaign_id;
+    if (!d) throw new Error("Donation not found");
 
-  await client.query(
-    `UPDATE campaigns 
-     SET total_amount = total_amount + COALESCE($1::NUMERIC,0),
-         total_quantity = total_quantity + COALESCE($2::INTEGER,0),
-         donor_count = donor_count + 1
-     WHERE id=$3`,
+    campaignId = d.campaign_id;
+    amount = d.amount || 0;
+    quantity = d.quantity || 0;
+  }
+
+  const res = await client.query(
+    `
+    UPDATE campaigns 
+    SET 
+      total_amount = COALESCE(total_amount, 0) + $1,
+      total_quantity = COALESCE(total_quantity, 0) + $2,
+      donor_count = COALESCE(donor_count, 0) + 1
+    WHERE id = $3
+    RETURNING *
+    `,
     [amount, quantity, campaignId]
   );
-};
 
+  return res.rows[0];
+};
 module.exports = {
   insertCampaign,
   getCampaignById,

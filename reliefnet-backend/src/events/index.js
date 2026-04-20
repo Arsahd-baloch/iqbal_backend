@@ -1,13 +1,15 @@
+const EVENT_TYPES = require('./eventTypes');
 const eventBus = require('./eventEmitter');
-const logEvent = require('./eventLogger');
+const { logEvent } = require('./eventLogger');
 
-
-eventBus.onAny = function(event, payload) {
-    logEvent(event, payload).catch(err => {
-        console.error('Failed to log event:', err);
-    });
-
-};
-
+Object.values(EVENT_TYPES).forEach((event) => {
+  eventBus.on(event, async (payload) => {
+    try {
+      await logEvent(event, payload);
+    } catch (err) {
+      console.error('Event log failed:', err);
+    }
+  });
+});
 
 module.exports = eventBus;

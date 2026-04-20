@@ -71,6 +71,7 @@ const updateCampaign = async (id, data) => {
   return result;
 };
 
+
 // ================= DELETE =================
 const deleteCampaign = async (id) => {
   return await Campaign.deleteCampaign(id);
@@ -78,10 +79,34 @@ const deleteCampaign = async (id) => {
 
 // ================= STATUS =================
 const activateCampaign = async (id) => {
-  return await Campaign.updateStatus(id, 'ACTIVE');
+  const campaign = await Campaign.findById(id);
+
+  if (!campaign) throw new Error('Campaign not found');
+
+  if (campaign.status !== 'DRAFT'){
+    throw new Error('Only DRAFT campaigns can be activated');
+  }
+if (!campaign.goal_amount || campaign.goal_amount <= 0) {
+  throw new Error('Campaign must have a valid goal amount');
+}
+
+if (!campaign.ngo_id) {
+  throw new Error('Campaign must belong to an NGO');
+}
+
+  return await Campaign.updateStatus(id , 'ACTIVE');
 };
 
+
+
 const closeCampaign = async (id) => {
+  const campaign = await Campaign.findById(id);
+
+  if(!campaign) throw new Error('Campaign not found');
+
+  if(campaign.status !== 'ACTIVE'){
+    throw new Error('Only ACTIVE campaigns can be closed');
+  }
   return await Campaign.updateStatus(id, 'CLOSED');
 };
 

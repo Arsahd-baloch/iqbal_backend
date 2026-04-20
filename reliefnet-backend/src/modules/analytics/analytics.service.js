@@ -86,21 +86,17 @@ const getForecasts = async (query) => {
 };
 
 const processDonationCompleted = async (payload) => {
-  // Event listener hook for completed donations.
-  // Currently analytic snapshots are not maintained here.
-  return;
+  await Snapshot.increment('total_donations', payload.amount || 0);
+  await Snapshot.increment('donation_count', 1);
 };
 
 const processCampaignCreated = async () => {
-  // Event listener hook for new campaign creation.
-  return;
+  await Snapshot.increment('campaign_count', 1);
 };
 
 const processDistributionDelivered = async () => {
-  // Event listener hook for delivered distributions.
-  return;
+  await Snapshot.increment('distribution_completed', 1);
 };
-
 module.exports = {
   getDashboardMetrics,
   getSnapshots,
