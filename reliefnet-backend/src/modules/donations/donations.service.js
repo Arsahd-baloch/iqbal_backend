@@ -118,39 +118,50 @@ const txn = await Transaction.findByProviderTxnId(
   true // 🔒 LOCK ROW
 );
 
+
 if (!txn) throw new Error('Transaction not found');
 
-if (txn.status === 'SUCCESS') {
-  await client.query('COMMIT'); // ✅ not rollback
+if (txn.status === "SUCCESS") {
+  await client.query("COMMIT");
+  return;
+}
+// 🔒 re-check AFTER lock (important)
+if (txn.status !== "PENDING") {
+  await client.query("COMMIT");
   return;
 }
 
+// if (txn.status === 'SUCCESS') {
+//   await client.query('COMMIT'); // ✅ not rollback
+//   return;
+// }
+
+if (payload.status === "SUCCESS") {
+
+  // 1. validate donation
+  const donation = await Donation.findById(txn.donation_id);
+  if (!donation) throw new Error("Donation not found");
+
+  // 2. strict amount match
+  if (Number(donation.amount) !== Number(payload.amount)) {
+    throw new Error("Amount mismatch");
+  }
+        if (txn.currency !== payload.currency) {
+        throw new Error("Currency mismatch");
+      }  
 
 
-    if (payload.status === "SUCCESS") {
+  // 3. update transaction
+  await Transaction.updateStatus(txn.id, "SUCCESS", payload, client);
 
-      // ✅ Validate donation
-      const donation = await Donation.findById(txn.donation_id);
+  // 4. update donation
+  const updatedDonation = await Donation.updateStatus(
+    txn.donation_id,
+    "COMPLETED",
+    client
+  );
 
-      if (!donation) throw new Error("Donation not found");
-
-      if (Number(donation.amount) !== Number(payload.amount)) {
-        throw new Error("Amount mismatch");
-      }
-if (txn.currency !== payload.currency) {
-  throw new Error("Currency mismatch");
-}
-
-      // ✅ Update transaction
-      await Transaction.updateStatus(txn.id, "SUCCESS", payload, client);
-
-      // ✅ Update donation
-      const updatedDonation = await Donation.updateStatus(
-        txn.donation_id,
-        "COMPLETED",
-        client
-      );
-   const campaignBeforeUpdate = await Campaign.findById(updatedDonation.campaign_id);
+const campaignBeforeUpdate = await Campaign.findById(updatedDonation.campaign_id);
 
 if (
   campaignBeforeUpdate.goal_amount &&
@@ -159,36 +170,31 @@ if (
   throw new Error("Campaign goal exceeded");
 }   
 
-      // ✅ Update campaign stats
-      const campaign = await Campaign.incrementStats({
-        campaign_id: updatedDonation.campaign_id,
-        amount: updatedDonation.amount,
-        quantity: updatedDonation.quantity
-      }, client);
+  // 5. update campaign
+  const campaign = await Campaign.incrementStats({
+    campaign_id: updatedDonation.campaign_id,
+    amount: updatedDonation.amount,
+    quantity: updatedDonation.quantity
+  }, client);
 
-      // ✅ Auto close if goal reached
-      if (
-        campaign.goal_amount &&
-        Number(campaign.total_amount) >= Number(campaign.goal_amount)
-      ) {
-await client.query(
-  `UPDATE campaigns SET status='CLOSED' WHERE id=$1`,
-  [campaign.id]
-);
-      }
+  // 6. optional: close campaign
+  if (
+    campaign.goal_amount &&
+    Number(campaign.total_amount) >= Number(campaign.goal_amount)
+  ) {
+    await Campaign.updateStatus(campaign.id, "CLOSED");
+  }
 
+  // 7. commit FIRST
+  await client.query("COMMIT");
 
-
-    await client.query("COMMIT");
-          // ✅ Emit event AFTER everything
-      eventBus.emit(EVENT_TYPES.DONATION_COMPLETED, {
-        donation_id: updatedDonation.id,
-        campaign_id: updatedDonation.campaign_id,
-        amount: updatedDonation.amount,
-      });
-    }
-
-
+  // 8. emit AFTER commit (CRITICAL FIX)
+  eventBus.emit(EVENT_TYPES.DONATION_COMPLETED, {
+    donation_id: updatedDonation.id,
+    campaign_id: updatedDonation.campaign_id,
+    amount: updatedDonation.amount,
+  });
+}
   } catch (e) {
     await client.query("ROLLBACK");
     throw e;
