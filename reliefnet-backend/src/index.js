@@ -28,7 +28,7 @@ const loggerMiddleware = require('./middleware/logger.middleware');
 
 
 app.use(express.json());
-// app.use(loggerMiddleware);
+app.use(loggerMiddleware);
 app.get('/', (req, res) => {
   res.send('Backend is live!');
 });

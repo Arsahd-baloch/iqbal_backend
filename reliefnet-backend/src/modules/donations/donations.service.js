@@ -3,7 +3,7 @@ const Donation = require("./donations.model");
 const Transaction = require("./transactions.model");
 const Campaign = require("../campaigns/campaigns.model");
 const { validateDonation } = require("./donation.validation");
-
+const  guard = require('../campaigns/campaigns.guard')
 const eventBus = require('../../events');
 const EVENT_TYPES = require('../../events/eventTypes');
 // CREATE
@@ -11,32 +11,7 @@ exports.createDonation = async (data) => {
   validateDonation(data);
 
   const campaign = await Campaign.findById(data.campaignId);
-  if (!campaign) throw new Error('Campaign not found');
-
-  if ( campaign.status !== "ACTIVE") {
-    throw new Error("Campaign not active");
-  }
-  const now = new Date();
-
-
-if (campaign.deleted_at) {
-  throw new Error('Campaign deleted');
-}
-
-if (campaign.start_date && now < campaign.start_date) {
-  throw new Error("Campaign not started");
-}
-
-if (campaign.end_date && now > campaign.end_date) {
-  throw new Error("Campaign expired");
-}
-if (campaign.goal_amount && campaign.total_amount >= campaign.goal_amount) {
-  throw new Error('Campaign already completed');
-}
-
-if (campaign.status === "CLOSED") {
-  throw new Error("Campaign closed");
-}
+  guard.canAcceptDonation(campaign);
 
   const result = await Donation.create({
     campaign_id: data.campaignId,

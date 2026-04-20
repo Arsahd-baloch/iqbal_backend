@@ -1,6 +1,7 @@
 const Campaign = require('./campaigns.model');
 const eventBus = require('../../events');
 const EVENT_TYPES = require('../../events/eventTypes');
+const guard = require('./campaigns.guard');
 
 // ================= CREATE =================
 const createCampaign = async (data, user) => {
@@ -81,18 +82,7 @@ const deleteCampaign = async (id) => {
 const activateCampaign = async (id) => {
   const campaign = await Campaign.findById(id);
 
-  if (!campaign) throw new Error('Campaign not found');
-
-  if (campaign.status !== 'DRAFT'){
-    throw new Error('Only DRAFT campaigns can be activated');
-  }
-if (!campaign.goal_amount || campaign.goal_amount <= 0) {
-  throw new Error('Campaign must have a valid goal amount');
-}
-
-if (!campaign.ngo_id) {
-  throw new Error('Campaign must belong to an NGO');
-}
+ guard.canActivateCampaign(campaign);
 
   return await Campaign.updateStatus(id , 'ACTIVE');
 };
@@ -101,12 +91,8 @@ if (!campaign.ngo_id) {
 
 const closeCampaign = async (id) => {
   const campaign = await Campaign.findById(id);
+  guard.canCloseCampaign(campaign);
 
-  if(!campaign) throw new Error('Campaign not found');
-
-  if(campaign.status !== 'ACTIVE'){
-    throw new Error('Only ACTIVE campaigns can be closed');
-  }
   return await Campaign.updateStatus(id, 'CLOSED');
 };
 
