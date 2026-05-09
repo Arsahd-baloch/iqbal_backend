@@ -4,7 +4,7 @@ const controller = require("./beneficiaries.controller");
 const {authenticate}= require("../../middleware/auth.middleware");
 
 // Create beneficiary
-router.post("/", authenticate, controller.createBeneficiary);
+router.post("/",  controller.createBeneficiary);
 
 // Get all beneficiaries
 router.get("/", authenticate, controller.getBeneficiaries);

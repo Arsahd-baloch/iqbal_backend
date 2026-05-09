@@ -7,7 +7,8 @@ app.use(cors());
 const port = process.env.PORT || 3000;
 require('./modules/analytics/analytics.listener');
 require('./modules/fraud/fraud.listener');
-
+const donorRoutes =require('./modules/donor/generalDonation.routes');
+const claimDonorRoute =require('./modules/donor/claim.routes');
 const usersRoutes = require('./modules/users/users.routes');
 const rolesRoutes = require('./modules/roles/roles.routes');
 const ngosRoutes = require('./modules/ngos/ngos.routes');
@@ -54,6 +55,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/fraud', fraudRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/donor',donorRoutes);
 
 // Payments webhook route (separate from donations routes)
 const donationsController = require('./modules/donations/donations.controller');

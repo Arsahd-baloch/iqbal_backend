@@ -6,6 +6,7 @@ async function registerUser(req, res) {
   try {
     console.log("BODY RECEIVED:", req.body);
     const result = await authService.registerUser(req.body);
+    console.log("result",result);
     return res.status(201).json(result);
   } catch (err) {
     console.error("REGISTER ERROR:", err.message);
