@@ -3,22 +3,35 @@ const eventBus = require('../../events');
 const EVENT_TYPES = require('../../events/eventTypes');
 const guard = require('./campaigns.guard');
 
+//BAlco made a change here
+
 // ================= CREATE =================
+const slugify = (text) =>
+  text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^\w\-]+/g, '')
+    .replace(/\-\-+/g, '-');
+
 const createCampaign = async (data, user) => {
   const payload = {
     ...data,
-    created_by: user.id
+    created_by: user.id,
+    ngo_id: user.ngo_id,                                     // ✅ add
+    slug: slugify(data.title, { lower: true, strict: true }), // ✅ add, // AUTO GENERATED SLUG
+    status: data.status || 'DRAFT'
   };
 
   const result = await Campaign.insertCampaign(payload);
 
-  eventBus.emit(EVENT_TYPES.CAMPAIGN_CREATED , {
+  eventBus.emit(EVENT_TYPES.CAMPAIGN_CREATED, {
     campaign_id: result.id,
-    name: result.name,
     created_by: result.created_by
-  })
-  return result;
+  });
 
+  return result;
 };
 
 // ================= GET ACTIVE =================

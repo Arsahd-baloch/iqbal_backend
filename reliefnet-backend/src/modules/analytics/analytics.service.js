@@ -90,8 +90,12 @@ const processDonationCompleted = async (payload) => {
   await Snapshot.increment('donation_count', 1);
 };
 
+// Replace the old increment line with this:
 const processCampaignCreated = async () => {
-  await Snapshot.increment('campaign_count', 1);
+  // Use raw SQL since Snapshot.increment isn't working with your current setup
+  await db.query(
+    'UPDATE snapshots SET campaign_count = campaign_count + 1 WHERE id = 1'
+  );
 };
 
 const processDistributionDelivered = async () => {

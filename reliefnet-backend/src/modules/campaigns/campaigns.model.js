@@ -11,7 +11,10 @@ const insertCampaign = async (data) => {
     donation_type,
     goal_amount,
     goal_quantity,
-    status
+    status,
+    media_links,  // ✅ ADD THIS
+    start_date,   // ✅ ADD THIS
+    end_date      // ✅ ADD THIS
   } = data;
 
   const result = await db.query(
@@ -20,9 +23,9 @@ const insertCampaign = async (data) => {
       title, description, slug, ngo_id,
       created_by, donation_type,
       goal_amount, goal_quantity,
-      status
+      status, media_links, start_date, end_date
     )
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
     RETURNING *
     `,
     [
@@ -34,7 +37,10 @@ const insertCampaign = async (data) => {
       donation_type,
       goal_amount,
       goal_quantity,
-      status || 'DRAFT'
+      status || 'DRAFT',
+      media_links ? JSON.stringify([media_links]) : null,  // ✅ fix
+      start_date,   // ✅ ADD THIS
+      end_date      // ✅ ADD THIS
     ]
   );
 
@@ -210,7 +216,7 @@ exports.incrementStats = async (input, client) => {
     campaignId = input.campaign_id;
     amount = input.amount || 0;
     quantity = input.quantity || 0;
-  } 
+  }
   // ✅ OLD STYLE (fallback — DO NOT BREAK EXISTING CODE)
   else {
     const { rows } = await client.query(

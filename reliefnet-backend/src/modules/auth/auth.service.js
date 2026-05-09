@@ -13,13 +13,18 @@ async function registerUser({ name, email, password, role }) {
     throw new Error('Email already in use');
   }
 
-  const roleId = await rolesModel.getRoleIdByName(role);
+  let finalRole = role;
+  if (role.toLowerCase() === 'ngo') {
+    finalRole = 'ngo_admin';
+  }
+
+  const roleId = await rolesModel.getRoleIdByName(finalRole);
   if (!roleId) {
     throw new Error(`Invalid role specified: ${role}`);
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-const status = role === 'beneficiary' ? 'PENDING' : 'ACTIVE';
+  const status = role === 'beneficiary' ? 'PENDING' : 'ACTIVE';
   // IMPORTANT: tests expect active users
   const user = await authModel.createUser({
     name,
@@ -28,13 +33,13 @@ const status = role === 'beneficiary' ? 'PENDING' : 'ACTIVE';
     status: status
   });
 
-  
+
   // await authModel.assignRoleToUser(user.id, roleId);
 
   const roleInsert = await authModel.assignRoleToUser(user.id, roleId);
-if (roleInsert.rowCount === 0) {
-  throw new Error('Failed to assign role');
-}
+  if (roleInsert.rowCount === 0) {
+    throw new Error('Failed to assign role');
+  }
 
   if (role === 'beneficiary') {
     await authModel.createBeneficiaryProfile({
@@ -49,7 +54,7 @@ if (roleInsert.rowCount === 0) {
   };
 }
 
-async function loginUser({ email, password  }) {
+async function loginUser({ email, password }) {
   const user = await authModel.findUserByEmail(email);
 
   if (!user) {
@@ -59,9 +64,9 @@ async function loginUser({ email, password  }) {
   if (user.is_blocked) {
     throw new Error('Account is temporarily locked due to multiple failed login attempts. Please try again later.');
   }
-if (user.status !== 'ACTIVE') {
-  throw new Error('User not active');
-}
+  if (user.status !== 'ACTIVE') {
+    throw new Error('User not active');
+  }
 
   const validPassword = await bcrypt.compare(password, user.password_hash);
 
@@ -70,12 +75,12 @@ if (user.status !== 'ACTIVE') {
 
     const attempts = await authModel.increaseFailedAttempts(user.id);
 
-  //     // 🔥 Emit event here
-  // eventBus.emit('user.login.failed', {
-  //   user_id: user.id,
-  //   failed_attempts: attempts,
-  //   ip_address // make sure this is passed into loginUser
-  // });
+    //     // 🔥 Emit event here
+    // eventBus.emit('user.login.failed', {
+    //   user_id: user.id,
+    //   failed_attempts: attempts,
+    //   ip_address // make sure this is passed into loginUser
+    // });
 
 
     if (attempts >= 5) {
@@ -95,7 +100,8 @@ if (user.status !== 'ACTIVE') {
     {
       id: user.id,
       email: user.email,
-      role
+      role,
+      ngo_id: user.ngo_id
     },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
@@ -103,8 +109,14 @@ if (user.status !== 'ACTIVE') {
 
   return {
     message: 'Login successful',
-    token
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      role: role
+    }
   };
+
 }
 
 module.exports = {

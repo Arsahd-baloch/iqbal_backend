@@ -1,0 +1,2329 @@
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\admin\dashboard.controller.js =====
+const { fetchDashboardStats, fetchAnalytics,fetchRecentActivity ,fetchPendingVerifications} = require('./dashboard.service');
+
+
+
+async function getDashboardStats(req, res) {
+  try {
+    const stats = await fetchDashboardStats();
+    res.status(200).json(stats);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+
+async function getPendingVerifications(req, res) {
+  try {
+    const data = await fetchPendingVerifications();
+    res.status(200).json(data);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+
+
+async function getRecentActivity(req, res) {
+  try {
+    const data = await fetchRecentActivity();
+    res.status(200).json(data);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+
+async function getAnalytics(req, res) {
+  try {
+    const data = await fetchAnalytics();
+    res.status(200).json(data);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = { getDashboardStats ,getAnalytics, getPendingVerifications, getRecentActivity};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\admin\dashboard.service.js =====
+const { getStatsFromDB ,getAnalyticsFromDB,getPendingFromDB , getRecentActivityFromDB } = require('./dashboard.model');
+
+
+async function fetchDashboardStats() {
+  return await getStatsFromDB();
+}
+
+
+async function fetchPendingVerifications() {
+  return await getPendingFromDB();
+}
+
+
+
+async function fetchRecentActivity() {
+  return await getRecentActivityFromDB();
+}
+
+
+async function fetchAnalytics() {
+  return await getAnalyticsFromDB();
+}
+
+
+module.exports = { fetchAnalytics,fetchDashboardStats  , fetchPendingVerifications ,fetchRecentActivity};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\analytics\analytics.controller.js =====
+const Service = require('./analytics.service');
+
+// ================= DASHBOARD =================
+const getDashboardMetrics = async (req, res) => {
+  try {
+    const data = await Service.getDashboardMetrics(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= SNAPSHOTS =================
+const getSnapshots = async (req, res) => {
+  try {
+    const data = await Service.getSnapshots(req.query);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= FORECASTS =================
+const getForecasts = async (req, res) => {
+  try {
+    const data = await Service.getForecasts(req.query);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  getDashboardMetrics,
+  getSnapshots,
+  getForecasts
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\analytics\analytics.service.js =====
+const Analytics = require('./analytics.model');
+const Snapshot = require('./analytics.snapshot.model');
+// ================= DASHBOARD METRICS =================
+const getDashboardMetrics = async () => {
+  // run BOTH in parallel
+  const [
+    liveDonations,
+    liveCampaigns,
+    liveNgos,
+    liveVolunteers,
+    snapshotMetrics
+  ] = await Promise.all([
+    Analytics.totalDonations(),
+    Analytics.totalCampaigns(),
+    Analytics.totalNgos(),
+    Analytics.totalVolunteers(),
+    Snapshot.getSnapshotMetrics()
+  ]);
+
+  return {
+    // 👇 prefer snapshot if exists, fallback to live
+    total_donations: snapshotMetrics.total_donations ?? liveDonations,
+    donation_count: snapshotMetrics.donation_count ?? 0,
+
+    campaign_count: snapshotMetrics.campaign_count ?? liveCampaigns,
+    total_campaigns: liveCampaigns,
+
+    total_ngos: liveNgos,
+    total_volunteers: liveVolunteers,
+
+    distribution_completed: snapshotMetrics.distribution_completed ?? 0
+  };
+};
+// ================= SNAPSHOTS =================
+const getSnapshots = async (query) => {
+  const page = parseInt(query.page || 1);
+  const limit = parseInt(query.limit || 20);
+  const offset = (page - 1) * limit;
+
+  const [data, total] = await Promise.all([
+    Analytics.getSnapshots({
+      module: query.module,
+      limit,
+      offset
+    }),
+    Analytics.countSnapshots({ module: query.module })
+  ]);
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
+
+// ================= FORECASTS =================
+const getForecasts = async (query) => {
+  const page = parseInt(query.page || 1);
+  const limit = parseInt(query.limit || 20);
+  const offset = (page - 1) * limit;
+
+  const [data, total] = await Promise.all([
+    Analytics.getForecasts({
+      campaign_id: query.campaign_id,
+      limit,
+      offset
+    }),
+    Analytics.countForecasts({
+      campaign_id: query.campaign_id
+    })
+  ]);
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
+
+const processDonationCompleted = async (payload) => {
+  await Snapshot.increment('total_donations', payload.amount || 0);
+  await Snapshot.increment('donation_count', 1);
+};
+
+const processCampaignCreated = async () => {
+  await Snapshot.increment('campaign_count', 1);
+};
+
+const processDistributionDelivered = async () => {
+  await Snapshot.increment('distribution_completed', 1);
+};
+module.exports = {
+  getDashboardMetrics,
+  getSnapshots,
+  getForecasts,
+  processDonationCompleted,
+  processCampaignCreated,
+  processDistributionDelivered
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\auth\auth.controller.js =====
+const authService = require('./auth.service');
+const authModel = require('./auth.model');
+const rolesModel = require('../roles/roles.model');
+
+async function registerUser(req, res) {
+  try {
+    const result = await authService.registerUser(req.body);
+    return res.status(201).json(result);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+}
+
+async function loginUser(req, res) {
+  try {
+    const result = await authService.loginUser(req.body);
+    return res.status(200).json(result);
+  } catch (err) {
+    return res.status(401).json({ error: err.message });
+  }
+}
+async function getMe(req, res) {
+  try {
+    const userId = req.user.id;
+
+    // 1. fetch user from DB (NOT JWT)
+    const user = await authModel.findUserById(userId);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // 2. fetch role from DB (source of truth)
+    const role = await rolesModel.getUserRole(userId);
+
+    // 3. return clean response
+    return res.status(200).json({
+      id: user.id,
+      email: user.email,
+      role: role || null
+    });
+
+  } catch (err) {
+    console.error('GET /me error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+module.exports = {
+  registerUser,
+  loginUser,
+  getMe
+};
+
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\auth\auth.service.js =====
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+
+const authModel = require('./auth.model');
+const rolesModel = require('../roles/roles.model');
+
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
+
+async function registerUser({ name, email, password, role }) {
+  const existing = await authModel.findUserByEmail(email);
+  if (existing) {
+    throw new Error('Email already in use');
+  }
+
+  const roleId = await rolesModel.getRoleIdByName(role);
+  if (!roleId) {
+    throw new Error(`Invalid role specified: ${role}`);
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+const status = role === 'beneficiary' ? 'PENDING' : 'ACTIVE';
+  // IMPORTANT: tests expect active users
+  const user = await authModel.createUser({
+    name,
+    email,
+    password_hash: hashedPassword,
+    status: status
+  });
+
+  
+  // await authModel.assignRoleToUser(user.id, roleId);
+
+  const roleInsert = await authModel.assignRoleToUser(user.id, roleId);
+if (roleInsert.rowCount === 0) {
+  throw new Error('Failed to assign role');
+}
+
+  if (role === 'beneficiary') {
+    await authModel.createBeneficiaryProfile({
+      user_id: user.id,
+      name
+    });
+  }
+
+  return {
+    message: 'User registered successfully',
+    user
+  };
+}
+
+async function loginUser({ email, password  }) {
+  const user = await authModel.findUserByEmail(email);
+
+  if (!user) {
+    throw new Error('Invalid email or password');
+  }
+
+  if (user.is_blocked) {
+    throw new Error('Account is temporarily locked due to multiple failed login attempts. Please try again later.');
+  }
+if (user.status !== 'ACTIVE') {
+  throw new Error('User not active');
+}
+
+  const validPassword = await bcrypt.compare(password, user.password_hash);
+
+  if (!validPassword) {
+    await authModel.logSecurityEvent(user.id, 'FAILED_LOGIN');
+
+    const attempts = await authModel.increaseFailedAttempts(user.id);
+
+  //     // 🔥 Emit event here
+  // eventBus.emit('user.login.failed', {
+  //   user_id: user.id,
+  //   failed_attempts: attempts,
+  //   ip_address // make sure this is passed into loginUser
+  // });
+
+
+    if (attempts >= 5) {
+      await authModel.blockUser(user.id);
+      await authModel.logSecurityEvent(user.id, 'ACCOUNT_LOCKED');
+    }
+
+    throw new Error('Invalid email or password');
+  }
+
+  await authModel.resetLoginAttempts(user.id);
+  await authModel.logSecurityEvent(user.id, 'SUCCESSFUL_LOGIN');
+
+  // IMPORTANT FIX: use DB joined role (NOT separate function)
+  const role = await rolesModel.getUserRole(user.id);
+  const token = jwt.sign(
+    {
+      id: user.id,
+      email: user.email,
+      role
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+
+  return {
+    message: 'Login successful',
+    token
+  };
+}
+
+module.exports = {
+  registerUser,
+  loginUser
+};
+
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\beneficiaries\beneficiaries.controller.js =====
+const service = require("./beneficiaries.service");
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+// CREATE
+exports.createBeneficiary = asyncHandler(async (req, res) => {
+  const result = await service.createBeneficiary({
+    ...req.body,
+    created_by: req.user.id,
+  });
+
+  res.status(201).json({ success: true, data: result });
+});
+
+// GET ALL
+exports.getBeneficiaries = asyncHandler(async (req, res) => {
+  const result = await service.getBeneficiaries(req.query);
+
+  res.json({ success: true, data: result });
+});
+
+// GET ONE
+exports.getBeneficiaryById = asyncHandler(async (req, res) => {
+  const result = await service.getBeneficiaryById(Number(req.params.id));
+
+  res.json({ success: true, data: result });
+});
+
+// VERIFY
+exports.verifyBeneficiary = asyncHandler(async (req, res) => {
+  const result = await service.verifyBeneficiary(
+    Number(req.params.id),
+    req.user.id
+  );
+
+  res.json({ success: true, message: "Verified", data: result });
+});
+
+// UPDATE
+exports.updateBeneficiary = asyncHandler(async (req, res) => {
+  const result = await service.updateBeneficiary(
+    Number(req.params.id),
+    req.body
+  );
+
+  res.json({ success: true, data: result });
+});
+
+// DELETE
+exports.deleteBeneficiary = asyncHandler(async (req, res) => {
+  await service.deleteBeneficiary(Number(req.params.id));
+
+  res.json({ success: true, message: "Deleted" });
+});
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\beneficiaries\beneficiaries.service.js =====
+const Beneficiary = require("./beneficiaries.model");
+const { validateBeneficiary } = require("./beneficiary.validation");
+const { createError } = require('../../utils/httpError');
+
+// CREATE
+exports.createBeneficiary = async (data) => {
+  validateBeneficiary(data);
+
+  return Beneficiary.create({
+    name: data.name,
+    age: data.age,
+    gender: data.gender,
+    address: data.address,
+    phone: data.phone,
+    verification_status: "PENDING",
+  });
+};
+
+// GET ALL
+exports.getBeneficiaries = async (filters) => {
+  return Beneficiary.findAll(filters);
+};
+
+// GET ONE
+exports.getBeneficiaryById = async (id) => {
+  const b = await Beneficiary.findById(id);
+  if (!b) throw createError("Beneficiary not found", 404);
+  return b;
+};
+
+// VERIFY
+exports.verifyBeneficiary = async (id, adminId) => {
+  const result = await Beneficiary.verify(id, {
+    verification_status: "VERIFIED",
+    verified_by_id: adminId,
+  });
+  if (!result) throw createError("Beneficiary not found", 404);
+  return result;
+};
+
+// UPDATE
+exports.updateBeneficiary = async (id, data) => {
+  const result = await Beneficiary.update(id, data);
+  if (!result) throw createError("Beneficiary not found", 404);
+  return result;
+};
+
+// DELETE (soft)
+exports.deleteBeneficiary = async (id) => {
+  const result = await Beneficiary.softDelete(id);
+  if (!result) throw createError("Beneficiary not found", 404);
+  return result;
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\campaigns\campaigns.controller.js =====
+const Service = require('./campaigns.service');
+
+// ================= CREATE =================
+const createCampaign = async (req, res) => {
+  try {
+    const data = await Service.createCampaign(req.body, req.user);
+    res.status(201).json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= ACTIVE =================
+const getActiveCampaigns = async (req, res) => {
+  try {
+    const data = await Service.getActiveCampaigns();
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= LIST =================
+const getCampaigns = async (req, res) => {
+  try {
+    const result = await Service.getCampaigns(req.query);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= DETAIL =================
+const getCampaignById = async (req, res) => {
+  try {
+    const data = await Service.getCampaignById(req.params.id);
+    if (!data) return res.status(404).json({ error: 'Not found' });
+
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= UPDATE =================
+const updateCampaign = async (req, res) => {
+  try {
+    const data = await Service.updateCampaign(req.params.id, req.body);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= DELETE =================
+const deleteCampaign = async (req, res) => {
+  try {
+    const data = await Service.deleteCampaign(req.params.id);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= ACTIVATE =================
+const activateCampaign = async (req, res) => {
+  try {
+    const data = await Service.activateCampaign(req.params.id);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= CLOSE =================
+const closeCampaign = async (req, res) => {
+  try {
+    const data = await Service.closeCampaign(req.params.id);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= SUMMARY =================
+const getSummary = async (req, res) => {
+  try {
+    const data = await Service.getSummary(req.params.id);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  createCampaign,
+  getActiveCampaigns,
+  getCampaigns,
+  getCampaignById,
+  updateCampaign,
+  deleteCampaign,
+  activateCampaign,
+  closeCampaign,
+  getSummary
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\campaigns\campaigns.service.js =====
+const Campaign = require('./campaigns.model');
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
+const guard = require('./campaigns.guard');
+
+// ================= CREATE =================
+const createCampaign = async (data, user) => {
+  const payload = {
+    ...data,
+    created_by: user.id
+  };
+
+  const result = await Campaign.insertCampaign(payload);
+
+  eventBus.emit(EVENT_TYPES.CAMPAIGN_CREATED , {
+    campaign_id: result.id,
+    name: result.name,
+    created_by: result.created_by
+  })
+  return result;
+
+};
+
+// ================= GET ACTIVE =================
+const getActiveCampaigns = async () => {
+  return await Campaign.getActiveCampaigns();
+};
+
+// ================= LIST =================
+const getCampaigns = async (query) => {
+  const page = parseInt(query.page || 1);
+  const limit = parseInt(query.limit || 10);
+  const offset = (page - 1) * limit;
+
+  const [data, total] = await Promise.all([
+    Campaign.getCampaigns({
+      status: query.status,
+      ngo_id: query.ngo_id,
+      limit,
+      offset
+    }),
+    Campaign.countCampaigns({
+      status: query.status,
+      ngo_id: query.ngo_id
+    })
+  ]);
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
+
+// ================= GET BY ID =================
+const getCampaignById = async (id) => {
+  return await Campaign.getCampaignById(id);
+};
+
+// ================= UPDATE =================
+const updateCampaign = async (id, data) => {
+  const  result =  await Campaign.updateCampaign(id, data);
+  eventBus.emit(EVENT_TYPES.CAMPAIGN_UPDATED , {
+    campaign_id: id, 
+  changes: data
+  })
+
+  return result;
+};
+
+
+// ================= DELETE =================
+const deleteCampaign = async (id) => {
+  return await Campaign.deleteCampaign(id);
+};
+
+// ================= STATUS =================
+const activateCampaign = async (id) => {
+  const campaign = await Campaign.findById(id);
+
+ guard.canActivateCampaign(campaign);
+
+  return await Campaign.updateStatus(id , 'ACTIVE');
+};
+
+
+
+const closeCampaign = async (id) => {
+  const campaign = await Campaign.findById(id);
+  guard.canCloseCampaign(campaign);
+
+  return await Campaign.updateStatus(id, 'CLOSED');
+};
+
+// ================= SUMMARY =================
+const getSummary = async (id) => {
+  return await Campaign.getCampaignSummary(id);
+};
+
+module.exports = {
+  createCampaign,
+  getActiveCampaigns,
+  getCampaigns,
+  getCampaignById,
+  updateCampaign,
+  deleteCampaign,
+  activateCampaign,
+  closeCampaign,
+  getSummary
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\distribution\distribution.controller.js =====
+const service = require("./distribution.service");
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+// CREATE
+exports.createRequest = asyncHandler(async (req, res) => {
+  const data = await service.createRequest({
+    ...req.body,
+    created_by: req.user.id,
+  });
+
+  res.status(201).json({ success: true, data });
+});
+
+// GET ALL
+exports.getRequests = asyncHandler(async (req, res) => {
+  const data = await service.getRequests(req.query);
+
+  res.json({ success: true, data });
+});
+
+// GET ONE
+exports.getRequestById = asyncHandler(async (req, res) => {
+  const data = await service.getRequestById(Number(req.params.id));
+
+  res.json({ success: true, data });
+});
+
+// APPROVE
+exports.approveRequest = asyncHandler(async (req, res) => {
+  const data = await service.approveRequest(
+    Number(req.params.id),
+    req.user.id
+  );
+
+  res.json({ success: true, message: "Approved", data });
+});
+
+// REJECT
+exports.rejectRequest = asyncHandler(async (req, res) => {
+  const data = await service.rejectRequest(Number(req.params.id));
+
+  res.json({ success: true, message: "Rejected", data });
+});
+
+// DELIVER
+exports.markDelivered = asyncHandler(async (req, res) => {
+  const data = await service.markDelivered(Number(req.params.id));
+
+  res.json({ success: true, message: "Delivered", data });
+});
+
+// DELETE
+exports.deleteRequest = asyncHandler(async (req, res) => {
+  await service.deleteRequest(Number(req.params.id));
+
+  res.json({ success: true, message: "Deleted" });
+});
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\distribution\distribution.service.js =====
+const Distribution = require("./distribution.model");
+const Beneficiary = require("../beneficiaries/beneficiaries.model");
+const Campaign = require("../campaigns/campaigns.model");
+
+// CREATE
+exports.createRequest = async (data) => {
+  // validate existence
+  const beneficiary = await Beneficiary.findById(data.beneficiary_id);
+  if (!beneficiary) throw new Error("Beneficiary not found");
+
+  const campaign = await Campaign.findById(data.campaign_id);
+  if (!campaign) throw new Error("Campaign not found");
+
+  return Distribution.create({
+    campaign_id: data.campaign_id,
+    beneficiary_id: data.beneficiary_id,
+    item_id: data.item_id,
+    quantity: data.quantity,
+    status: "PENDING",
+  });
+};
+
+// GET ALL
+exports.getRequests = async (filters) => {
+  return Distribution.findAll(filters);
+};
+
+// GET ONE
+exports.getRequestById = async (id) => {
+  const req = await Distribution.findById(id);
+  if (!req) throw new Error("Request not found");
+  return req;
+};
+
+// APPROVE
+exports.approveRequest = async (id, userId) => {
+  const req = await Distribution.findById(id);
+
+  if (!req) throw new Error("Request not found");
+  if (req.status !== "PENDING") throw new Error("Invalid state");
+
+  return Distribution.updateStatus(id, "APPROVED", userId);
+};
+
+// REJECT
+exports.rejectRequest = async (id) => {
+  const req = await Distribution.findById(id);
+
+  if (!req) throw new Error("Request not found");
+
+  return Distribution.updateStatus(id, "REJECTED");
+};
+
+// DELIVER
+exports.markDelivered = async (id) => {
+  const req = await Distribution.findById(id);
+
+  if (!req) throw new Error("Request not found");
+  if (req.status !== "APPROVED") throw new Error("Must be approved first");
+
+  return Distribution.updateStatus(id, "DELIVERED");
+};
+
+// DELETE
+exports.deleteRequest = async (id) => {
+  return Distribution.softDelete(id);
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\donations\donations.controller.js =====
+const service = require("./donations.service");
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+exports.createDonation = asyncHandler(async (req, res) => {
+  const result = await service.createDonation({
+    campaignId: Number(req.params.id),
+    userId: req.user?.id,
+    ...req.body,
+  });
+
+  res.status(201).json({ success: true, data: result });
+});
+
+exports.getDonations = asyncHandler(async (req, res) => {
+  const result = await service.getDonations({
+    campaign_id: req.query.campaign_id,
+    status: req.query.status,
+    donor_id: req.user?.id,
+  });
+
+  res.json({ success: true, data: result });
+});
+
+exports.getDonationById = asyncHandler(async (req, res) => {
+  const result = await service.getDonationById(Number(req.params.id));
+  res.json({ success: true, data: result });
+});
+
+exports.verifyDonation = asyncHandler(async (req, res) => {
+  const result = await service.verifyDonation(
+    Number(req.params.id),
+    req.user.id
+  );
+
+  res.json({ success: true, message: "Verified", data: result });
+});
+
+exports.cancelDonation = asyncHandler(async (req, res) => {
+  const result = await service.cancelDonation(Number(req.params.id));
+  res.json({ success: true, message: "Cancelled", data: result });
+});
+
+exports.createTransaction = asyncHandler(async (req, res) => {
+  const result = await service.createTransaction(
+    Number(req.params.id),
+    req.body
+  );
+
+  res.status(201).json({ success: true, data: result });
+});
+
+exports.getTransaction = asyncHandler(async (req, res) => {
+  const result = await service.getTransaction(Number(req.params.id));
+  res.json({ success: true, data: result });
+});
+
+exports.handleWebhook = asyncHandler(async (req, res) => {
+  await service.handleWebhook(req.body);
+  res.status(200).json({ received: true });
+});
+
+
+exports.getDonationTransactions = asyncHandler(async (req, res) => {
+  const data = await service.getDonationTransactions(
+    Number(req.params.id)
+  );
+
+  res.json({ success: true, data });
+});
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\donations\donations.service.js =====
+const db = require("../../config/db");
+const Donation = require("./donations.model");
+const Transaction = require("./transactions.model");
+const Campaign = require("../campaigns/campaigns.model");
+const { validateDonation } = require("./donation.validation");
+const  guard = require('../campaigns/campaigns.guard')
+const eventBus = require('../../events');
+const EVENT_TYPES = require('../../events/eventTypes');
+// CREATE
+exports.createDonation = async (data) => {
+  validateDonation(data);
+
+  const campaign = await Campaign.findById(data.campaignId);
+  guard.canAcceptDonation(campaign);
+
+  const result = await Donation.create({
+    campaign_id: data.campaignId,
+    donor_id: data.userId || null,
+    donation_type: data.donation_type,
+    amount: data.amount || null,
+    quantity: data.quantity || null,
+    donor_name: data.donor_name,
+    donor_email: data.donor_email,
+    message: data.message,
+    status: "PENDING",
+  });
+
+  // eventBus.emit(EVENT_TYPES.DONATION_COMPLETED, {
+  //   donation_id: result.id,
+  //   campaign_id: result.campaign_id,
+  //   amount: result.amount,
+  // });
+
+  return result;
+};
+
+// READ
+exports.getDonations = Donation.findAll;
+
+exports.getDonationById = async (id) => {
+  const d = await Donation.findById(id);
+  if (!d) throw new Error("Not found");
+  return d;
+};
+
+// VERIFY
+exports.verifyDonation = async (id, adminId) => {
+  const donation = await Donation.findById(id);
+
+  if (!donation) throw new Error("Not found");
+
+  if (donation.status === "COMPLETED") {
+    throw new Error("Already completed");
+  }
+
+  // 🔒 Only allow offline verification
+if (donation.payment_method && donation.payment_method !== "OFFLINE") {
+  throw new Error("Only offline donations can be verified manually");
+}
+
+  return Donation.verify(id, {
+    status: "COMPLETED",
+    verified_by: adminId,
+    verified_at: new Date(),
+  });
+};
+// CANCEL
+exports.cancelDonation = async (id) => {
+  const d = await Donation.findById(id);
+  if (d.status === "COMPLETED") throw new Error("Cannot cancel");
+  return Donation.updateStatus(id, "CANCELLED");
+};
+
+// TRANSACTION
+exports.createTransaction = async (donationId, payload) => {
+  return Transaction.create({
+    donation_id: donationId,
+    ...payload,
+    status: "PENDING",
+  });
+};
+
+// WEBHOOK
+exports.handleWebhook = async (payload) => {
+  const client = await db.connect();
+
+  try {
+    await client.query("BEGIN");
+
+const txn = await Transaction.findByProviderTxnId(
+  payload.provider_txn_id,
+  client,
+  true // 🔒 LOCK ROW
+);
+
+
+if (!txn) throw new Error('Transaction not found');
+
+if (txn.status === "SUCCESS") {
+  await client.query("COMMIT");
+  return;
+}
+// 🔒 re-check AFTER lock (important)
+if (txn.status !== "PENDING") {
+  await client.query("COMMIT");
+  return;
+}
+
+// if (txn.status === 'SUCCESS') {
+//   await client.query('COMMIT'); // ✅ not rollback
+//   return;
+// }
+
+if (payload.status === "SUCCESS") {
+
+  // 1. validate donation
+  const donation = await Donation.findById(txn.donation_id);
+  if (!donation) throw new Error("Donation not found");
+
+  // 2. strict amount match
+  if (Number(donation.amount) !== Number(payload.amount)) {
+    throw new Error("Amount mismatch");
+  }
+        if (txn.currency !== payload.currency) {
+        throw new Error("Currency mismatch");
+      }  
+
+
+  // 3. update transaction
+  await Transaction.updateStatus(txn.id, "SUCCESS", payload, client);
+
+  // 4. update donation
+  const updatedDonation = await Donation.updateStatus(
+    txn.donation_id,
+    "COMPLETED",
+    client
+  );
+
+const campaignBeforeUpdate = await Campaign.findById(updatedDonation.campaign_id);
+
+if (
+  campaignBeforeUpdate.goal_amount &&
+  Number(campaignBeforeUpdate.total_amount) + Number(updatedDonation.amount) > Number(campaignBeforeUpdate.goal_amount)
+) {
+  throw new Error("Campaign goal exceeded");
+}   
+
+  // 5. update campaign
+  const campaign = await Campaign.incrementStats({
+    campaign_id: updatedDonation.campaign_id,
+    amount: updatedDonation.amount,
+    quantity: updatedDonation.quantity
+  }, client);
+
+  // 6. optional: close campaign
+  if (
+    campaign.goal_amount &&
+    Number(campaign.total_amount) >= Number(campaign.goal_amount)
+  ) {
+    await Campaign.updateStatus(campaign.id, "CLOSED");
+  }
+
+  // 7. commit FIRST
+  await client.query("COMMIT");
+
+  // 8. emit AFTER commit (CRITICAL FIX)
+  eventBus.emit(EVENT_TYPES.DONATION_COMPLETED, {
+    donation_id: updatedDonation.id,
+    campaign_id: updatedDonation.campaign_id,
+    amount: updatedDonation.amount,
+  });
+}
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+};
+
+// GET TXN
+exports.getTransaction = Transaction.findById;
+
+exports.getDonationTransactions = async (donationId) => {
+  return Transaction.findByDonationId(donationId);
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\donations\transactions.service.js =====
+const request = require('supertest');
+const app = require('../helpers/testApp');
+const pool = require('../../src/config/db');
+
+// ================= HELPERS =================
+
+const createUser = async (user) => {
+  const register = await request(app).post('/api/auth/register').send(user);
+  if (register.statusCode !== 201) throw new Error('Register failed');
+
+  const login = await request(app)
+    .post('/api/auth/login')
+    .send({ email: user.email, password: user.password });
+
+  return login.body.token;
+};
+
+const createNgo = async (token) => {
+  const res = await request(app)
+    .post('/api/ngos')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      name: 'Helping Hands',
+      registration_number: `REG${Date.now()}`,
+      address: 'Somewhere',
+      contact_info: { phone: '123456789' }
+    });
+
+  return res.body;
+};
+
+const createCampaign = async (token, ngo_id) => {
+  const res = await request(app)
+    .post('/api/campaigns/create')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      title: 'Donation Campaign',
+      description: 'Help people',
+      donation_type: 'MONEY',
+      goal_amount: 1000,
+      status: 'ACTIVE',
+      ngo_id
+    });
+
+  return res.body;
+};
+
+// ================= TEST SUITE =================
+
+describe('DONATIONS MODULE - FULL FLOW', () => {
+  let donorToken, ngoToken, adminToken;
+  let campaign;
+
+  beforeEach(async () => {
+    donorToken = await createUser({
+      name: 'Donor',
+      email: `donor${Date.now()}@test.com`,
+      password: 'Password123!',
+      role: 'donor'
+    });
+
+    ngoToken = await createUser({
+      name: 'NGO',
+      email: `ngo${Date.now()}@test.com`,
+      password: 'Password123!',
+      role: 'ngo_admin'
+    });
+
+    adminToken = await createUser({
+      name: 'Admin',
+      email: `admin${Date.now()}@test.com`,
+      password: 'Password123!',
+      role: 'admin'
+    });
+
+    const ngo = await createNgo(ngoToken);
+    campaign = await createCampaign(ngoToken, ngo.id);
+  });
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM donation_transactions');
+    await pool.query('DELETE FROM campaign_donations');
+    await pool.query('DELETE FROM campaigns');
+    await pool.query('DELETE FROM ngos');
+  });
+
+  // ================= CREATE =================
+
+  it('should create donation', async () => {
+    const res = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        donation_type: 'MONEY',
+        amount: 100
+      });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.body.data.amount).toBe('100.00');
+    expect(res.body.data.status).toBe('PENDING');
+  });
+
+  it('should reject invalid donation', async () => {
+    const res = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        donation_type: 'MONEY'
+      });
+
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+  });
+
+  // ================= GET =================
+
+  it('should list donations', async () => {
+    await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 50 });
+
+    const res = await request(app)
+      .get('/api/donations')
+      .set('Authorization', `Bearer ${donorToken}`);
+
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+  });
+
+  it('should get donation by id', async () => {
+    const create = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 70 });
+
+    const id = create.body.data.id;
+
+    const res = await request(app)
+      .get(`/api/donations/${id}`)
+      .set('Authorization', `Bearer ${donorToken}`);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.data.id).toBe(id);
+  });
+
+  // ================= VERIFY =================
+
+  it('admin should verify donation', async () => {
+    const create = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 200 });
+
+    const id = create.body.data.id;
+
+    const res = await request(app)
+      .patch(`/api/donations/${id}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.data.status).toBe('COMPLETED');
+  });
+
+  // ================= CANCEL =================
+
+  it('should cancel donation', async () => {
+    const create = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 50 });
+
+    const id = create.body.data.id;
+
+    const res = await request(app)
+      .patch(`/api/donations/${id}/cancel`)
+      .set('Authorization', `Bearer ${donorToken}`);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.data.status).toBe('CANCELLED');
+  });
+
+  // ================= TRANSACTION =================
+
+  it('should create transaction', async () => {
+    const donation = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 150 });
+
+    const res = await request(app)
+      .post(`/api/donations/${donation.body.data.id}/transactions`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        provider: 'stripe',
+        provider_txn_id: `txn_${Date.now()}`,
+        payment_method: 'card',
+        amount: 150,
+        currency: 'PKR'
+      });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.body.data.status).toBe('PENDING');
+  });
+
+  // ================= WEBHOOK =================
+
+  it('should process successful webhook', async () => {
+    const donation = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 300 });
+
+    const txnId = `txn_${Date.now()}`;
+
+    await request(app)
+      .post(`/api/donations/${donation.body.data.id}/transactions`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        provider: 'stripe',
+        provider_txn_id: txnId,
+        payment_method: 'card',
+        amount: 300,
+        currency: 'PKR'
+      });
+
+    const webhook = await request(app)
+      .post('/api/payments/webhook')
+      .send({
+        provider_txn_id: txnId,
+        status: 'SUCCESS'
+      });
+
+    expect(webhook.statusCode).toBe(200);
+
+    const updated = await request(app)
+      .get(`/api/donations/${donation.body.data.id}`)
+      .set('Authorization', `Bearer ${donorToken}`);
+
+    expect(updated.body.data.status).toBe('COMPLETED');
+  });
+
+  // ================= IDEMPOTENCY =================
+
+  it('should not double process webhook', async () => {
+    const donation = await request(app)
+      .post(`/api/campaigns/${campaign.id}/donations`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({ donation_type: 'MONEY', amount: 100 });
+
+    const txnId = `txn_${Date.now()}`;
+
+    await request(app)
+      .post(`/api/donations/${donation.body.data.id}/transactions`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        provider: 'stripe',
+        provider_txn_id: txnId,
+        payment_method: 'card',
+        amount: 100
+      });
+
+    await request(app).post('/api/payments/webhook').send({
+      provider_txn_id: txnId,
+      status: 'SUCCESS'
+    });
+
+    const second = await request(app).post('/api/payments/webhook').send({
+      provider_txn_id: txnId,
+      status: 'SUCCESS'
+    });
+
+    expect(second.statusCode).toBe(200);
+  });
+});
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\fraud\fraud.controller.js =====
+const { detectSuspiciousLogins } = require('./fraud.service');
+
+async function checkSuspiciousLogins(req, res) {
+  try {
+    const result = await detectSuspiciousLogins();
+    res.status(200).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = { checkSuspiciousLogins };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\fraud\fraud.service.js =====
+const { getFailedLoginUsers } = require('./fraud.model');
+
+async function detectSuspiciousLogins() {
+
+  const suspicious = await getFailedLoginUsers();
+
+  return {
+    suspicious_users: suspicious
+  };
+}
+
+module.exports = { detectSuspiciousLogins };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\inventory\delivery.controller.js =====
+const { createDeliveryVerification } = require('./delivery.service');
+
+async function verifyDelivery(req, res) {
+  try {
+    const result = await createDeliveryVerification(req.body);
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = { verifyDelivery };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\inventory\delivery.service.js =====
+const {
+  insertDeliveryProof,
+  markDistributionDelivered
+} = require('./delivery.model');
+
+async function createDeliveryVerification({
+  distribution_id,
+  delivery_proof,
+  verified_by_id
+}) {
+
+  const verification = await insertDeliveryProof({
+    distribution_id,
+    delivery_proof,
+    verified_by_id
+  });
+
+  await markDistributionDelivered(distribution_id);
+
+  return verification;
+}
+
+module.exports = { createDeliveryVerification };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\inventory\inventory.controller.js =====
+const service = require("./inventory.service");
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+// CREATE
+exports.createItem = asyncHandler(async (req, res) => {
+  const data = await service.createItem({
+    ...req.body,
+    user_id: req.user.id
+  });
+
+  res.status(201).json({ success: true, data });
+});
+
+// GET ALL
+exports.getItems = asyncHandler(async (req, res) => {
+  const data = await service.getItems(req.query);
+
+  res.json({ success: true, data });
+});
+
+// GET ONE
+exports.getItemById = asyncHandler(async (req, res) => {
+  const data = await service.getItemById(Number(req.params.id));
+
+  res.json({ success: true, data });
+});
+
+// UPDATE
+exports.updateItem = asyncHandler(async (req, res) => {
+  const data = await service.updateItem(
+    Number(req.params.id),
+    req.body
+  );
+
+  res.json({ success: true, data });
+});
+
+// DELETE
+exports.deleteItem = asyncHandler(async (req, res) => {
+  await service.deleteItem(Number(req.params.id));
+
+  res.json({ success: true, message: "Deleted" });
+});
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\inventory\inventory.service.js =====
+const Inventory = require("./inventory.model");
+const Ngo = require("../ngos/ngos.model");
+const { validateItem } = require("./inventory.validation");
+const { createError } = require('../../utils/httpError');
+
+// CREATE
+exports.createItem = async (data) => {
+  validateItem(data);
+
+  let ngoId = data.ngo_id;
+  if (!ngoId) {
+    const ngo = await Ngo.findByCreator(data.user_id);
+    if (!ngo) throw createError('NGO not found', 404);
+    ngoId = ngo.id;
+  }
+
+  return Inventory.create({
+    ngo_id: ngoId,
+    item_name: data.item_name,
+    quantity: data.quantity,
+    unit: data.unit,
+    low_stock_alert: data.low_stock_alert || 0
+  });
+};
+
+// GET ALL
+exports.getItems = async (filters) => {
+  return Inventory.findAll(filters);
+};
+
+// GET ONE
+exports.getItemById = async (id) => {
+  const item = await Inventory.findById(id);
+  if (!item) throw createError("Item not found", 404);
+  return item;
+};
+
+// UPDATE
+exports.updateItem = async (id, data) => {
+  const item = await Inventory.update(id, data);
+  if (!item) throw createError('Item not found', 404);
+  return item;
+};
+
+// DELETE
+exports.deleteItem = async (id) => {
+  const item = await Inventory.softDelete(id);
+  if (!item) throw createError('Item not found', 404);
+  return item;
+};
+
+// 🔥 FUTURE: Used by distribution
+exports.checkStock = async (item_id, qty) => {
+  const item = await Inventory.findById(item_id);
+
+  if (!item) throw new Error("Item not found");
+  if (item.quantity < qty) throw new Error("Insufficient stock");
+
+  return item;
+};
+
+exports.deductStock = async (item_id, qty) => {
+  return Inventory.deduct(item_id, qty);
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\ngos\ngos.controller.js =====
+const ngosService = require('./ngos.service');
+
+async function createNgo(req, res) {
+  try {
+    const ngo = await ngosService.createNgo(req.body, req.user.id);
+    return res.status(201).json(ngo);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+}
+
+async function getNgos(req, res) {
+  try {
+    const ngos = await ngosService.getNgos(req.user);
+    return res.status(200).json(ngos);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+}
+
+async function getNgoById(req, res) {
+  try {
+    const ngo = await ngosService.getNgoById(req.params.id, req.user);
+    return res.status(200).json(ngo);
+  } catch (err) {
+    return res.status(404).json({ error: err.message });
+  }
+}
+
+async function updateNgo(req, res) {
+  try {
+    const ngo = await ngosService.updateNgo(
+      req.params.id,
+      req.body,
+      req.user
+    );
+    return res.status(200).json(ngo);
+  } catch (err) {
+    const status = err.statusCode || 403;
+    return res.status(status).json({ error: err.message });
+  }
+}
+
+async function verifyNgo(req, res) {
+  try {
+    const ngo = await ngosService.verifyNgo(
+      req.params.id,
+      req.body.status,
+      req.user
+    );
+    return res.status(200).json(ngo);
+  } catch (err) {
+    const status = err.statusCode || 400;
+    return res.status(status).json({ error: err.message });
+  }
+}
+
+async function deleteNgo(req, res) {
+  try {
+    await ngosService.deleteNgo(req.params.id, req.user);
+    return res.status(200).json({ message: 'NGO deleted successfully' });
+  } catch (err) {
+    const status = err.statusCode || 400;
+    return res.status(status).json({ error: err.message });
+  }
+}
+
+module.exports = {
+  createNgo,
+  getNgos,
+  getNgoById,
+  updateNgo,
+  verifyNgo,
+  deleteNgo
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\ngos\ngos.service.js =====
+const ngosModel = require('./ngos.model');
+
+// helper for consistent errors
+function createError(message, statusCode = 400) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+async function createNgo(data, userId) {
+  return await ngosModel.createNgo({
+    ...data,
+    created_by: userId
+  });
+}
+
+async function getNgos(user) {
+  const isAdmin = user?.role === 'admin';
+
+  if (isAdmin) {
+    return await ngosModel.findAll();
+  }
+
+  return await ngosModel.findAllVerified();
+}
+
+async function getNgoById(id, user) {
+  const ngo = await ngosModel.findById(id);
+
+  if (!ngo) {
+    throw createError('NGO not found', 404);
+  }
+
+  // Optional: restrict unverified NGOs
+  if (
+    ngo.verification_status !== 'VERIFIED' &&
+    user?.role !== 'admin'
+  ) {
+    throw createError('Forbidden', 403);
+  }
+
+  return ngo;
+}
+
+async function updateNgo(id, data, user) {
+  const ngo = await ngosModel.findById(id);
+
+  if (!ngo) {
+    throw createError('NGO not found', 404);
+  }
+
+  // Only the owner can update AND they cannot be admin
+  const isOwner = Number(ngo.created_by) === Number(user.id);
+
+  if (!isOwner) {
+    throw createError('Forbidden', 403);
+  }
+
+  return await ngosModel.updateNgo(id, data);
+}
+
+async function verifyNgo(id, status, admin) {
+  const allowed = ['VERIFIED', 'REJECTED'];
+
+  if (!allowed.includes(status)) {
+    throw createError('Invalid verification status', 400);
+  }
+
+  if (admin.role !== 'admin') {
+    throw createError('Forbidden', 403);
+  }
+
+  const ngo = await ngosModel.findById(id);
+
+  if (!ngo) {
+    throw createError('NGO not found', 404);
+  }
+
+  return await ngosModel.verifyNgo(id, status, admin.id);
+}
+
+async function deleteNgo(id, user) {
+  const ngo = await ngosModel.findById(id);
+
+  if (!ngo) {
+    throw createError('NGO not found', 404);
+  }
+
+  if (user.role !== 'admin') {
+    throw createError('Forbidden', 403);
+  }
+
+  return await ngosModel.softDeleteNgo(id);
+}
+
+module.exports = {
+  createNgo,
+  getNgos,
+  getNgoById,
+  updateNgo,
+  verifyNgo,
+  deleteNgo
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\reports\reports.controller.js =====
+const Service = require('./reports.service');
+
+// ================= GENERATE =================
+const generateReport = async (req, res) => {
+  try {
+    const data = await Service.generateReport(req.body, req.user);
+    res.status(201).json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= LIST =================
+const getReports = async (req, res) => {
+  try {
+    const data = await Service.getReports(req.query);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ================= GET BY ID =================
+const getReportById = async (req, res) => {
+  try {
+    const data = await Service.getReportById(req.params.id);
+    if (!data) return res.status(404).json({ error: 'Report not found' });
+
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  generateReport,
+  getReports,
+  getReportById
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\reports\reports.service.js =====
+const Report = require('./reports.model');
+
+// ================= GENERATE REPORT =================
+const generateReport = async (data, user) => {
+  const payload = {
+    ...data,
+    generated_by: user.id
+  };
+
+  return await Report.insertReport(payload);
+};
+
+// ================= LIST REPORTS =================
+const getReports = async (query) => {
+  const page = parseInt(query.page || 1);
+  const limit = parseInt(query.limit || 10);
+  const offset = (page - 1) * limit;
+
+  const [data, total] = await Promise.all([
+    Report.getReports({ limit, offset, report_type: query.report_type }),
+    Report.countReports({ report_type: query.report_type })
+  ]);
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
+
+// ================= GET BY ID =================
+const getReportById = async (id) => {
+  return await Report.getReportById(id);
+};
+
+module.exports = {
+  generateReport,
+  getReports,
+  getReportById
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\roles\roles.controller.js =====
+const { addRole, addUserRole } = require('./roles.service');
+
+async function createRole(req, res) {
+  try {
+    const role = await addRole(req.body);
+    res.status(201).json(role);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+async function assignRole(req, res) {
+  try {
+    const assignment = await addUserRole(req.body);
+    res.status(201).json(assignment);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = { createRole, assignRole };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\roles\roles.service.js =====
+const { insertRole, insertUserRole } = require('./roles.model');
+
+async function addRole({ name, description }) {
+  const role = await insertRole({ name, description });
+  return role;
+}
+
+async function addUserRole({ user_id, role_id }) {
+  const assignment = await insertUserRole({ user_id, role_id });
+  return assignment;
+}
+
+module.exports = { addRole, addUserRole };
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\tasks\tasks.controller.js =====
+const TaskService = require('./tasks.service');
+
+// CREATE
+const createTask = async (req, res) => {
+  try {
+    const task = await TaskService.createTask({
+      ...req.body,
+      created_by: req.user.id
+    });
+
+    res.status(201).json({
+      success: true,
+      data: task
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET ALL (FILTERED)
+const getTasks = async (req, res) => {
+  try {
+    const tasks = await TaskService.getTasks(req.query);
+
+    res.json({
+      success: true,
+      data: tasks
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET BY ID
+const getTaskById = async (req, res) => {
+  try {
+    const task = await TaskService.getTaskById(req.params.id);
+
+    res.json({
+      success: true,
+      data: task
+    });
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+// UPDATE
+const updateTask = async (req, res) => {
+  try {
+    const task = await TaskService.updateTask(req.params.id, req.body);
+
+    res.json({
+      success: true,
+      data: task
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// DELETE
+const deleteTask = async (req, res) => {
+  try {
+    await TaskService.deleteTask(req.params.id);
+
+    res.json({
+      success: true,
+      message: 'Task deleted successfully'
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  createTask,
+  getTasks,
+  getTaskById,
+  updateTask,
+  deleteTask
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\tasks\tasks.service.js =====
+const Task = require('./tasks.model');
+
+// CREATE
+const createTask = async (data) => {
+  return await Task.createTask(data);
+};
+
+// GET ONE
+const getTaskById = async (id) => {
+  const task = await Task.getTaskById(id);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+// LIST
+const getTasks = async (filters) => {
+  return await Task.getTasks(filters);
+};
+
+// UPDATE
+const updateTask = async (id, data) => {
+  const task = await Task.updateTask(id, data);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+// DELETE
+const deleteTask = async (id) => {
+  const task = await Task.deleteTask(id);
+  if (!task) throw new Error('Task not found');
+  return task;
+};
+
+module.exports = {
+  createTask,
+  getTaskById,
+  getTasks,
+  updateTask,
+  deleteTask
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\users\users.controller.js =====
+const usersService = require('./users.service');
+
+async function getAllUsers(req, res) {
+  try {
+    const users = await usersService.getAllUsers();
+    res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+async function getUserById(req, res) {
+  try {
+    const user = await usersService.getUserById(req.params.id);
+    res.json(user);
+  } catch (err) {
+    const status = err.message === 'User not found' ? 404 : 500;
+    res.status(status).json({ error: err.message });
+  }
+}
+
+async function updateUser(req, res) {
+  try {
+    const updated = await usersService.updateUser(req.params.id, req.body);
+    res.json(updated);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+async function deleteUser(req, res) {
+  try {
+    await usersService.deleteUser(req.params.id);
+    res.json({ message: 'User deleted successfully' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+async function changeStatus(req, res) {
+  try {
+    const result = await usersService.changeStatus(
+      req.params.id,
+      req.body.status
+    );
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+async function blockUser(req, res) {
+  try {
+    const result = await usersService.blockUser(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+async function unblockUser(req, res) {
+  try {
+    const result = await usersService.unblockUser(req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = {
+  blockUser,
+  unblockUser,
+  getAllUsers,
+  getUserById,
+  updateUser,
+  deleteUser,
+  changeStatus
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\users\users.service.js =====
+// users.service.js
+const usersModel = require('./users.model');
+
+async function getAllUsers() {
+  return await usersModel.findAllUsers();
+}
+
+async function getUserById(id) {
+  const user = await usersModel.findUserById(id);
+  if (!user) throw new Error('User not found');
+  return user;
+}
+
+async function updateUser(id, data) {
+  const updated = await usersModel.updateUser(id, data);
+
+  if (!updated) {
+    throw new Error('User not found');
+  }
+
+  return updated;
+}
+
+async function deleteUser(id) {
+  const deleted = await usersModel.softDeleteUser(id);
+
+  if (!deleted) {
+    throw new Error('User not found');
+  }
+
+  return deleted;
+}
+async function changeStatus(id, status) {
+  const allowed = ['ACTIVE', 'PENDING', 'SUSPENDED', 'DELETED'];
+
+  if (!allowed.includes(status)) {
+    throw new Error('Invalid status');
+  }
+
+  return await usersModel.updateUserStatus(id, status);
+}
+
+async function blockUser(id) {
+  const result = await usersModel.blockUser(id);
+
+  if (!result?.rows?.length) {
+    throw new Error('User not found');
+  }
+
+  return result.rows[0];
+}
+
+async function unblockUser(id) {
+  const result = await usersModel.updateUserStatus(id, 'ACTIVE');
+
+  if (!result) {
+    throw new Error('User not found');
+  }
+
+  return result;
+}
+
+
+module.exports = {
+  blockUser,
+  unblockUser,
+  getAllUsers,
+  getUserById,
+  updateUser,
+  deleteUser,
+  changeStatus
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\volunteers\volunteers.controller.js =====
+const VolunteerService = require('./volunteers.service');
+
+// CREATE
+const createVolunteer = async (req, res) => {
+  try {
+    const volunteer = await VolunteerService.createVolunteer({
+      user_id: req.user.id,
+      ...req.body
+    });
+
+    res.status(201).json({ success: true, data: volunteer });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET
+const getVolunteer = async (req, res) => {
+  try {
+    const volunteer = await VolunteerService.getVolunteer(req.params.id);
+    res.json({ success: true, data: volunteer });
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+// UPDATE
+const updateVolunteer = async (req, res) => {
+  try {
+    const updated = await VolunteerService.updateVolunteer(
+      req.params.id,
+      req.body
+    );
+
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// ASSIGN TASK
+const assignTask = async (req, res) => {
+  try {
+    const result = await VolunteerService.assignTask(
+      req.params.id,
+      req.body.task_id
+    );
+
+    res.status(201).json({ success: true, data: result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// GET TASKS
+const getTasks = async (req, res) => {
+  try {
+    const tasks = await VolunteerService.getTasks(req.params.id);
+    res.json({ success: true, data: tasks });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// DELETE TASK
+const deleteTask = async (req, res) => {
+  try {
+    await VolunteerService.deleteTask(
+      req.params.id,
+      req.params.taskId
+    );
+
+    res.json({ success: true, message: 'Task removed' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+module.exports = {
+  createVolunteer,
+  getVolunteer,
+  updateVolunteer,
+  assignTask,
+  getTasks,
+  deleteTask
+};
+
+
+===== FILE: D:\RelifeNet_Project\reliefnet\reliefnet-backend\src\modules\volunteers\volunteers.service.js =====
+const Volunteer = require('./volunteers.model');
+
+// CREATE
+const createVolunteer = async (data) => {
+  return await Volunteer.createVolunteer(data);
+};
+
+// GET
+const getVolunteer = async (id) => {
+  const volunteer = await Volunteer.getVolunteerById(id);
+  if (!volunteer) throw new Error('Volunteer not found');
+  return volunteer;
+};
+
+// UPDATE
+const updateVolunteer = async (id, data) => {
+  const updated = await Volunteer.updateVolunteer(id, data);
+  if (!updated) throw new Error('Volunteer not found');
+  return updated;
+};
+
+// ASSIGN TASK
+const assignTask = async (volunteer_id, task_id) => {
+  return await Volunteer.assignTask(volunteer_id, task_id);
+};
+
+// GET TASKS
+const getTasks = async (volunteer_id) => {
+  return await Volunteer.getVolunteerTasks(volunteer_id);
+};
+
+// DELETE TASK
+const deleteTask = async (volunteer_id, task_id) => {
+  return await Volunteer.deleteVolunteerTask(volunteer_id, task_id);
+};
+
+module.exports = {
+  createVolunteer,
+  getVolunteer,
+  updateVolunteer,
+  assignTask,
+  getTasks,
+  deleteTask
+};
+
+

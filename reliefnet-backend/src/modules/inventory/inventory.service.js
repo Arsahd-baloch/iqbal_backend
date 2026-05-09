@@ -7,12 +7,12 @@ const { createError } = require('../../utils/httpError');
 exports.createItem = async (data) => {
   validateItem(data);
 
-  let ngoId = data.ngo_id;
-  if (!ngoId) {
-    const ngo = await Ngo.findByCreator(data.user_id);
-    if (!ngo) throw createError('NGO not found', 404);
-    ngoId = ngo.id;
-  }
+// ✅ NGO should come from authenticated user (JWT middleware)
+const ngoId = req.user.ngo_id;
+
+if (!ngoId) {
+  throw createError('NGO not linked to user', 401);
+}
 
   return Inventory.create({
     ngo_id: ngoId,

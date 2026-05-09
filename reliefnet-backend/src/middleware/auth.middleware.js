@@ -22,7 +22,8 @@ function authenticate(req, res, next) {
     req.user = {
       id: decoded.id,
       email: decoded.email,
-      role: decoded.role
+      role: decoded.role,
+      ngo_id: decoded.ngo_id
     };
 
     next();

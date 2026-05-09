@@ -45,7 +45,7 @@ async function getPendingFromDB() {
   const pendingDonations = await pool.query(
     `SELECT id, campaign_id, amount, status
      FROM campaign_donations
-     WHERE status = 'pending'`
+     WHERE status = 'PENDING'`
   );
 
   return {
@@ -119,4 +119,4 @@ async function getAnalyticsFromDB() {
 }
 
 
-module.exports = { getStatsFromDB ,getAnalyticsFromDB  , getPendingFromDB ,getRecentActivityFromDB};
+module.exports = { getStatsFromDB, getAnalyticsFromDB, getPendingFromDB, getRecentActivityFromDB };

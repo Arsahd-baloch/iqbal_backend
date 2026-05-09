@@ -34,8 +34,9 @@ router.post('/:id/donations', authenticate, createDonation);
 router.patch('/:id', authenticate, validate(updateCampaignSchema), requireCampaignOwner, updateCampaign);
 router.delete('/:id', authenticate, requireCampaignOwner, deleteCampaign);
 
-router.patch('/:id/activate', authenticate, validate(statusSchema), allowRoles(['admin']), activateCampaign);
-router.patch('/:id/close', authenticate, validate(statusSchema), allowRoles(['admin']), closeCampaign);
+// ✅ After — admin + ngo_admin
+router.patch('/:id/activate', authenticate, validate(statusSchema), allowRoles(['admin', 'ngo_admin']), activateCampaign);
+router.patch('/:id/close',    authenticate, validate(statusSchema), allowRoles(['admin', 'ngo_admin']), closeCampaign);
 
 // ================= ANALYTICS =================
 router.get('/:id/summary', getSummary);

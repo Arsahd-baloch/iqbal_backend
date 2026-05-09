@@ -4,9 +4,12 @@ const rolesModel = require('../roles/roles.model');
 
 async function registerUser(req, res) {
   try {
+    console.log("BODY RECEIVED:", req.body);
     const result = await authService.registerUser(req.body);
     return res.status(201).json(result);
   } catch (err) {
+    console.error("REGISTER ERROR:", err.message);
+    //added mesggae
     return res.status(400).json({ error: err.message });
   }
 }

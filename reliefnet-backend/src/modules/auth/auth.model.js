@@ -31,22 +31,23 @@ async function findUserById(id) {
 
 async function findUserByEmail(email) {
   const result = await pool.query
-  (
-    `SELECT 
+    (
+      `SELECT 
         u.id,
         u.email,
         u.password_hash,
         u.status,
         u.is_blocked,
         u.locked_until,
+        u.ngo_id,
         r.name AS role
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
      WHERE u.email = $1
      LIMIT 1`,
-    [email]
-  );
+      [email]
+    );
 
   return result.rows[0];
 }
